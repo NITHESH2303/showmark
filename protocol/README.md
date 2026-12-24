@@ -43,7 +43,7 @@ on one side and not here fails the tests.
 
 ## Rules every client keeps
 
-- Dry-run is the default mode: plan every event, post nothing.
+- Dry-run is the protocol default. New macOS app installs request Guide, shown as Explain.
 - Guide mode never acts: the client itself refuses every input-posting line
   (click, press, type, element lines) in a guide session, whatever the brain sends.
 - `session.create.platform` (`macos`, `windows`, `linux`; absent: the brain
@@ -56,8 +56,8 @@ on one side and not here fails the tests.
   one display, carrying its screen position (`x`, `y`, `width`, `height` in
   global points, `display`, `scale`), a base64 `jpeg` with any pen marks and
   blur boxes already burned in on the client before encoding, and an optional
-  `frame_seq`. When set, the brain treats the crop as the turn's only frame (no
-  full-screen frame leaves the client for that request) and echoes `frame_seq`
+  `frame_seq`. When set, the brain sends only the selected image to the model
+  for that request and echoes `frame_seq`
   on `computer.commands` so coordinates from the answer map back to the real
   screen. In Private mode a selection outside the target app is refused and
   never widens capture. Region requests require Guide mode.

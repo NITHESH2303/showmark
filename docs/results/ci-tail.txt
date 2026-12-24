@@ -1,0 +1,30 @@
+        finally:
+            child.kill()
+            child.wait()
+        output = "\n".join(other[-30:])
+        assert finished or slow, f"the sweep stopped at {current} (exit {child.returncode}):\n{output}"
+>       assert not slow, "\n".join(slow)
+E       AssertionError: deny '' + '$env:': over 10.0 ms at the cap
+E         deny '' + 'iex(': over 10.0 ms at the cap
+E         deny '' + 'c\xadall ': over 10.0 ms at the cap
+E         deny 'curl x | ' + 'env ': over 10.0 ms at the cap
+E         deny 'curl x | ' + '-a/b': over 10.0 ms at the cap
+E         deny 'curl x | ' + 'source -': over 10.0 ms at the cap
+E         deny 'curl x | ' + '/c': over 10.0 ms at the cap
+E         deny 'curl x | ' + 'set x=': over 10.0 ms at the cap
+E         deny 'curl x | env' + '/s/c': over 10.0 ms at the cap
+E         deny 'curl x | pwsh' + 'iex(': over 10.0 ms at the cap
+E         deny 'curl x' + ' /dev/fd/0': over 10.0 ms at the cap
+E         deny 'curl x' + 'sh ': over 10.0 ms at the cap
+E         deny 'curl x' + 'start /b ': over 10.0 ms at the cap
+E         deny 'cmd /c ' + ' -dx $true': over 10.0 ms at the cap
+E       assert not ["deny '' + '$env:': over 10.0 ms at the cap", "deny '' + 'iex(': over 10.0 ms at the cap", "deny '' + 'c\\xadall ': o...", "deny 'curl x | ' + '-a/b': over 10.0 ms at the cap", "deny 'curl x | ' + 'source -': over 10.0 ms at the cap", ...]
+
+tests/test_gate_backtracking.py:196: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gate_backtracking.py::test_every_deny_pattern_stays_linear_on_adversarial_repeats
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/Users/nithesh-21075/chaotic/project_sky/src/freefall/safety/gate.py:1224: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+1 failed, 3123 passed in 949.11s (0:15:49)
+make: *** [ci-python] Error 2
