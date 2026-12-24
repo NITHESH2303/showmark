@@ -31,6 +31,7 @@ private func watchState(_ mic: FakeMic) -> AppState {
     let store = UserDefaults(suiteName: suite)!
     store.removePersistentDomain(forName: suite)
     let s = AppState(store: store, mic: mic)
+    s.mode = .background  // These tests exercise Live in an existing Background session.
     s.keyIsSaved = { _ in false }
     s.chatgptSignIn = .chatgpt
     s.agentAccounts = [.codex: .signedIn, .claude: .missing, .antigravity: .missing]
@@ -212,7 +213,7 @@ private func watchState(_ mic: FakeMic) -> AppState {
     state.setLive(true)
     #expect(state.live && mic.starts == 1)
 
-    state.mode = .guide  // closes the session and reconnects; the brain fails
+    state.mode = .guide  // Explain stops Live and the microphone watch.
     #expect(!state.live && mic.stops == 1)
 
     now += 5

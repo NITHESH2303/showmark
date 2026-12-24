@@ -174,12 +174,20 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
             .help("Talk: hold \(state.companion.talk.display)")
-            TextField("Ask Freefall to do something", text: $state.draft)
+            TextField(state.effectiveMode == .guide ? "Ask about your screen" : "Ask Freefall to do something", text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(T.body)
                 .foregroundStyle(P.ink)
                 .focused($askFocused)
                 .onSubmit { state.ask(state.draft) }
+            if state.effectiveMode == .guide {
+                Button(action: state.selectRegion) {
+                    Image(systemName: "viewfinder").font(T.body).foregroundStyle(P.canopy).frame(width: 25, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ask about a selected region")
+                .help(state.companion.askRegion.map { "Select a region (\($0.display))" } ?? "Select a region")
+            }
         }
         .padding(.leading, 6)
         .padding(.trailing, 8)
@@ -196,8 +204,10 @@ struct PopoverView: View {
             Keycap(text: state.companion.talk.display)
             Text("to talk from any app").font(T.caption).foregroundStyle(P.ink2)
             Spacer(minLength: 4)
-            Text("Instant: \u{201C}scroll down\u{201D}").font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
-                .help("Instant commands need no model: " + Freefall.instantExamples.joined(separator: ", "))
+            if state.effectiveMode != .guide {
+                Text("Instant: \u{201C}scroll down\u{201D}").font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
+                    .help("Instant commands need no model: " + Freefall.instantExamples.joined(separator: ", "))
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Talk shortcut: hold \(state.companion.talk.words), from any app")
@@ -248,7 +258,7 @@ struct PopoverView: View {
 
     var mode: some View {
         VStack(alignment: .leading, spacing: 7) {
-            liveToggle.padding(.bottom, 3)
+            if state.effectiveMode != .guide { liveToggle.padding(.bottom, 3) }
             ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
             Text(BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide
                  ? "The Demo model always runs as a dry run (or Guide): it plans and clicks nothing."

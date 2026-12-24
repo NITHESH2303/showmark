@@ -199,6 +199,7 @@ class ElementStore:
 
     def __init__(self) -> None:
         self.latest: ElementTable | None = None
+        self.expect_first = False
         self._changed = asyncio.Event()  # frame updates, including unchanged tables
         self._replaced = asyncio.Event()  # Live lookups wait for new contents only
         self.received = 0
@@ -250,7 +251,7 @@ class ElementStore:
             if t is not None and t.frame_seq >= seq:
                 break
             left = end - loop.time()
-            if left <= 0 or self.received == 0:
+            if left <= 0 or (self.received == 0 and not self.expect_first):
                 break
             self._changed.clear()
             try:

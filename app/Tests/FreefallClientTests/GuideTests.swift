@@ -1,6 +1,23 @@
 import CoreGraphics
 import Foundation
 import Testing
+
+@Test func guideChoosesAnElementTargetWithoutWideningPrivateScope() {
+    var cfg = SessionConfig()
+    func target(_ bundle: String?, own: Bool = false) -> String? {
+        ClientSession.elementTarget(config: cfg, frontBundle: bundle, frontName: nil, ownApp: own)
+    }
+
+    #expect(target("com.apple.finder") == nil)
+    cfg.mode = .guide
+    #expect(target("com.apple.finder") == "com.apple.finder")
+    #expect(target("ai.freefall.app", own: true) == nil)
+    #expect(target("com.1password.1password") == nil)
+    cfg.captureMode = .app
+    #expect(target("com.apple.finder") == nil)
+    cfg.targetApp = "FixtureApp"
+    #expect(target("com.apple.finder") == "FixtureApp")
+}
 @testable import FreefallClient
 @testable import FreefallCore
 

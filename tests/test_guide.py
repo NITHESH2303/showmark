@@ -220,6 +220,30 @@ def test_inspect_gets_another_turn_then_the_answer_ends_the_run():
     result = asyncio.run(brain.run("where do I search"))
     assert result.status == "done" and result.turns == 2
     assert rec.seen[-2:] == ['say "It is the field on the left."', "point 40 18"]  # no table: pixels stay
+    assert all(call["images"] == 1 for call in brain.provider.calls)
+
+
+def test_only_whole_screen_guide_can_use_element_tables_without_a_target(monkeypatch):
+    planner = FakeProvider(script='point #1 "Search field"\n')
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+
+    async def run():
+        async with client(mode="guide", target=None) as (ws, session):
+            await send(ws, "ax.elements", **payload(FIELD, SEARCH))
+            async with asyncio.timeout(1):
+                assert (await session.elements.next_table(None)).table == "t1"
+            await send(ws, "input.text.append", text="where do I search?")
+            cmd = (await until(ws, "computer.commands"))["cmds"][0]
+            assert cmd["element"] == {"table": "t1", "n": 1}
+            await send(ws, "computer.command.results", results=[dict(cmd_id=cmd["cmd_id"], at=1, ok=True)])
+            await until(ws, "task.updated", state="done")
+            assert 'point #N "label"' in planner.calls[0]["messages"][0].content
+
+        async with client(mode="background", target=None) as (_, session):
+            assert not session.accepts_elements
+            assert session.brain().elements is None
+
+    asyncio.run(run())
 
 
 def test_a_turn_of_only_refused_lines_gets_another_turn():

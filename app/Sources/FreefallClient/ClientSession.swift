@@ -16,6 +16,7 @@ public struct SessionConfig {
     public var targetApp: String?
     /// `screen` (default): stream the whole display. `app`: Private mode.
     public var captureMode: CaptureMode = .defaultMode
+    public var searchBackend = ""
     /// Ask before sending, deleting, paying or entering credentials. Off: ask
     /// only before quitting an app or closing a window or tab.
     public var confirmations = true
@@ -99,6 +100,7 @@ public struct SessionEvents {
     public var label: (LabelUpdated) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
+    public var searchStarted: (SearchStarted) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
     public var error: (ErrorEvent) -> Void = { _ in }
     public var commandDone: (WireCommand, ExecOutcome) -> Void = { _, _ in }
@@ -266,6 +268,10 @@ public final class ClientSession {
     /// What this client tells the brain it can do.
     var capabilities: [String] {
         var c = Freefall.capabilities
+        if config.mode == .guide, config.captureMode == .screen,
+           let search = BrainLaunch.SearchProvider(rawValue: config.searchBackend) {
+            c.append("search.\(search.rawValue)")
+        }
         if overlay != nil {
             c.append("draw")
             if config.drawingsVisible && config.captureMode == .screen && !config.isPrivate { c.append("draw.visible") }
@@ -744,22 +750,31 @@ public final class ClientSession {
     var pendingElements: (seq: UInt32, mapping: Mapping)?
     public private(set) var elementReads: [Double] = []  // ms per table read, for logs and benches
 
-    /// After each frame, read the target app's element table for it and send
-    /// it when it changed (else a short `unchanged` note, so the brain knows
-    /// the table it has still holds for this frame). Only with a target app:
-    /// the table holds that app's elements and nothing else (in Private mode,
-    /// of the process instance the capture is bound to). One read at a time;
-    /// the newest frame waiting goes next.
+    public var elementTarget: String? {
+        let front = Apps.frontmost
+        return Self.elementTarget(config: config, frontBundle: front?.bundleIdentifier, frontName: front?.localizedName,
+                                  ownApp: front?.processIdentifier == ProcessInfo.processInfo.processIdentifier)
+    }
+
+    static func elementTarget(config: SessionConfig, frontBundle: String?, frontName: String?, ownApp: Bool) -> String? {
+        if let target = config.targetApp { return target }
+        guard config.mode == .guide, config.captureMode == .screen, !ownApp, let frontBundle,
+              !PasswordManagers.matches(bundleID: frontBundle, appName: frontName, title: nil) else { return nil }
+        return frontBundle
+    }
+
+    /// One element table per frame from the bound app or, in whole-screen
+    /// Explain, the frontmost app. If the app switched during a read, discard it.
     func refreshElements(seq: UInt32, mapping: Mapping) {
-        guard config.targetApp != nil, !stopped else { return }
+        guard let target = elementTarget, !stopped else { return }
         let bound = capturer?.bound
         if config.isPrivate && bound == nil { return }
+        let frontPID = config.targetApp == nil ? Apps.frontmost?.processIdentifier : nil
         if readingElements {
             pendingElements = (seq, mapping)
             return
         }
         readingElements = true
-        let target = config.targetApp
         axWork.async { [weak self] in
             let t0 = Date()
             let app = AXSearch.app(target: target, bound: bound)
@@ -770,7 +785,11 @@ public final class ClientSession {
                 self.readingElements = false
                 self.elementReads.append(ms)
                 if self.elementReads.count > 200 { self.elementReads.removeFirst(100) }
-                self.publishTable(seq: seq, mapping: mapping, entries: entries, truncated: truncated)
+                if !self.stopped, target == self.elementTarget,
+                   self.config.targetApp != nil || (frontPID == Apps.frontmost?.processIdentifier
+                                                   && entries.allSatisfy { $0.ref.pid == frontPID }) {
+                    self.publishTable(seq: seq, mapping: mapping, entries: entries, truncated: truncated)
+                }
                 if let next = self.pendingElements {
                     self.pendingElements = nil
                     self.refreshElements(seq: next.seq, mapping: next.mapping)
@@ -968,6 +987,10 @@ public final class ClientSession {
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
                 events.task(t)
             }
+        case EventType.searchStarted:
+            if let search = try? env.payload(SearchStarted.self), search.provider == config.searchBackend {
+                events.searchStarted(search)
+            }
         case EventType.axQuery:
             if let q = try? env.payload(AXQuery.self) { answerAX(q) }
         case EventType.liveState:
@@ -1020,7 +1043,8 @@ public final class ClientSession {
     /// mappings take precedence over continuous capture frames so newer
     /// full-screen frames never hijack a crop's coordinates.
     func mapping(for seq: UInt32?) -> Mapping? {
-        seq.flatMap { regionMappings[$0] ?? frames[$0] } ?? latest
+        if let seq, seq >= 0x8000_0000 { return regionMappings[seq] }
+        return seq.flatMap { frames[$0] } ?? latest
     }
 
     func preview(_ s: SafetyEvent) {
@@ -1115,7 +1139,7 @@ public final class ClientSession {
 
     /// Show a point or `clear`. The overlay flies, the real pointer never moves.
     /// Draw lines go through `runDraw`, which can refuse them.
-    func show(_ c: Command, mapping: Mapping?, outcome out: ExecOutcome) {
+    func show(_ c: Command, mapping: Mapping?, outcome out: ExecOutcome, element: AXNode? = nil) {
         guard let mark = Self.mark(for: c, mapping: mapping, area: out.area, at: out.cursor) else { return }
         events.guide(mark)
         guard let o = overlay else { return }
@@ -1127,16 +1151,27 @@ public final class ClientSession {
             store.clear(byUser: false)
         case "point":
             guard let p = mark.point else { return }
-            o.model.point(to: p)
+            let window = DrawOverlayController.window(at: p)
+            if let window, let element, window.pid != element.pid { return }
+            if let window { o.drawing.anchor(window: window.id, origin: window.origin) }
+            // The retained marks follow the control or window. Leave the
+            // companion free to return after its flight in case that moves.
+            o.model.point(to: p, hold: element != nil || window != nil ? 0 : BuddyModel.guideInkSeconds)
             var below = p.y + 34  // under the companion, which lands on the point
             if let r = mark.rect, r.width > 2, r.height > 2 {  // an element: outline it too
-                try? store.add(DrawItem(spec: DrawSpec(shape: .box), place: DrawPlacement(rect: r.insetBy(dx: -4, dy: -4)), start: now))
+                let box = DrawSpec(shape: .box, element: c.element)
+                try? store.add(DrawItem(spec: box, place: DrawPlacement(rect: r.insetBy(dx: -4, dy: -4)),
+                                        start: now, window: window?.id, onElement: element != nil), element: element)
                 below = max(below, r.maxY + 8)
             }
             if let label = mark.label, !label.isEmpty {
-                try? store.add(DrawItem(spec: DrawSpec(shape: .label, text: label),
+                try? store.add(DrawItem(spec: DrawSpec(shape: .label, element: c.element, text: label),
                                         place: DrawPlacement(rect: CGRect(origin: p, size: .zero), anchor: CGPoint(x: p.x, y: below)),
-                                        start: now))
+                                        start: now, window: window?.id, onElement: element != nil), element: element)
+            } else if element == nil, let window {
+                let spot = CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)
+                try? store.add(DrawItem(spec: DrawSpec(shape: .circle), place: DrawPlacement(rect: spot),
+                                        start: now, window: window.id))
             }
         default:
             break
@@ -1333,11 +1368,16 @@ public final class ClientSession {
                                              axOnly: cmd.ax_only == true, confirmed: cmd.confirmed == true)
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
+                if self.config.mode == .guide, self.config.targetApp == nil,
+                   (self.elementTarget == nil || Apps.frontmost?.processIdentifier != entry.ref.pid) {
+                    self.finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
+                    return
+                }
                 if out.ok, case .draw(let d) = command, let area = out.area {
                     self.runDraw(cmd, d, mapping: mapping, element: (entry.ref, area), ticket: ticket)
                     return
                 }
-                if out.ok, command.isShow { self.show(command, mapping: mapping, outcome: out) }
+                if out.ok, command.isShow { self.show(command, mapping: mapping, outcome: out, element: entry.ref) }
                 self.finish(cmd, out)
             }
         }

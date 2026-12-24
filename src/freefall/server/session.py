@@ -45,6 +45,7 @@ from ..tasks.routines import Recording
 from ..typed_text import remember as remember_typed
 from ..typed_text import scrub as scrub_typed
 from ..elements import ElementStore
+from ..search import get_search
 from ..types import DisplayGeometry, Frame
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
 from . import routines
@@ -567,6 +568,7 @@ class Session:
             self.display = data["displays"][0]["id"]
         self.displays = {d["id"]: d for d in displays if isinstance(d, dict) and type(d.get("id")) is int}
         self.capabilities = {c for c in data.get("capabilities", []) if isinstance(c, str)}
+        self.elements.expect_first = self.mode == "guide" and "ax.elements" in self.capabilities
         target = data.get("target_app")
         if target is not None and not (isinstance(target, str) and len(target) <= 256 and target.isprintable()):
             raise ValueError("invalid target_app")
@@ -982,9 +984,7 @@ class Session:
             case "ax.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":
-                # Only from a client bound to one target app: its tables hold
-                # that app's elements and nothing else (PROTOCOL.md).
-                if not self.target_app or self.local:
+                if not self.accepts_elements:
                     raise ValueError("element tables need a client with a target app")
                 self.elements.receive(d)
             case "task.activate" | "task.dismiss" | "task.finish":
@@ -1078,6 +1078,10 @@ class Session:
                 self._published_tasks[t.id] = version
 
     @property
+    def accepts_elements(self) -> bool:
+        return not self.local and (bool(self.target_app) or (self.mode == "guide" and self.capture_mode == "screen"))
+
+    @property
     def private_capture(self):
         """Frames show only the target app's windows (Private mode)."""
         return bool(self.target_app) and self.capture_mode == "app" and not self.local
@@ -1108,6 +1112,15 @@ class Session:
         sync_held(sink.held, self.state.get("held", []))
         guide = self.mode == "guide"
         is_region = region_frame is not None
+        search = (
+            get_search(cfg.search, cfg)
+            if planning
+            and guide
+            and not self.local
+            and self.capture_mode == "screen"
+            and f"search.{cfg.search}" in self.capabilities
+            else None
+        )
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
@@ -1118,9 +1131,10 @@ class Session:
             gate=WireGate(self, decision),
             printer=lambda _: None,
             pointer=None if (guide or is_region) else self.pointer(),  # the pointer lane clicks: never in Guide
-            elements=None if is_region else (self.elements if self.target_app and not self.local else None),
+            elements=self.elements if not is_region and self.accepts_elements else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
             telemetry=self.telemetry,
+            search=search,
             frames_held=None if is_region else (lambda: self.frames_held),
             frame_ready=None
             if is_region
@@ -1130,7 +1144,7 @@ class Session:
                 max_turns=cfg.turns_for(self.mode),
                 max_seconds=cfg.max_seconds,
                 max_tokens=cfg.max_tokens,
-                frames_per_turn=1 if is_region else cfg.frames_per_turn,
+                frames_per_turn=1 if guide or is_region else cfg.frames_per_turn,
                 app_response_timeout_s=cfg.app_response_timeout_s,
                 replan_check=False if is_region else None,
                 verify_done=not is_region,
@@ -1228,6 +1242,8 @@ class Session:
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
+        if region_frame is not None and (mode or self.mode) != "guide":
+            raise ValueError("selected region questions need Guide mode")
         routine = None
         if user and key is None and provider is None and region_frame is None:
             routine = routines.match(self.routines, text)
@@ -1594,6 +1610,9 @@ class Session:
 
         if self.live is not None or self.guard_tripped():
             return
+        if self.mode == "guide":
+            await self.emit("live.state", on=False, error="Live is off in Guide mode")
+            raise LiveStartError("Live is off in Guide mode")
         self.live_starts += 1  # before any await or refusal: this attempt reports for itself
         cfg = self.cfg
         if provider is not None and not isinstance(provider, str):

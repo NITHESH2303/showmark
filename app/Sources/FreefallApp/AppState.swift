@@ -144,6 +144,11 @@ final class AppState: ObservableObject {
     @Published var mode: InputMode {
         didSet {
             defaults.set(mode.rawValue, forKey: "mode")
+            if mode != oldValue {
+                pendingText.removeAll { $0.crop != nil }
+                cancelRegionSelection()
+                if mode == .guide { endLive(notify: false); wantsLive = false }
+            }
             if mode != oldValue, let active = session {
                 active.close()
                 session = nil
@@ -156,6 +161,12 @@ final class AppState: ObservableObject {
         }
     }
     @Published var brainURL: String { didSet { defaults.set(brainURL, forKey: "brainURL") } }
+    @Published var searchBackend: String {
+        didSet {
+            defaults.set(searchBackend, forKey: "searchBackend")
+            if searchBackend != oldValue { searchSettingsChanged() }
+        }
+    }
     @Published var provider: String {
         didSet {
             defaults.set(provider, forKey: "provider")
@@ -264,6 +275,7 @@ final class AppState: ObservableObject {
     /// Cancels any in-flight region capture and closes the selection overlay
     /// when Stop runs or the sharing scope changes (set by the app delegate).
     var cancelRegionSelection: () -> Void = {}
+    var selectRegion: () -> Void = {}
 
     @Published var autoStartBrain: Bool { didSet { defaults.set(autoStartBrain, forKey: "autoStartBrain") } }
     /// Settings > Startup: check GitHub for a signed newer release once a day.
@@ -495,8 +507,9 @@ final class AppState: ObservableObject {
         } else {
             companion = CompanionSettings.load(from: d)
         }
-        mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
+        mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .guide
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
+        searchBackend = BrainLaunch.SearchProvider(rawValue: d.string(forKey: "searchBackend") ?? "")?.rawValue ?? ""
         if let saved = d.string(forKey: "provider") {
             provider = saved
             model = d.string(forKey: "model") ?? BrainLaunch.provider(named: saved).defaultModel
@@ -558,7 +571,7 @@ final class AppState: ObservableObject {
         // Live on, or a new company, asks again.
         consent = Disclosure.Consent.load(stored: d.stringArray(forKey: "disclosureRecipients"),
                                           legacyAccepted: d.bool(forKey: "disclosureAccepted"),
-                                          legacyRecipients: { self.recipients(includeLive: false) })
+                                          legacyRecipients: { self.recipients(includeLive: false, includeSearch: false) })
         if d.object(forKey: "disclosureAccepted") != nil {
             d.set(consent.stored, forKey: "disclosureRecipients")
             d.removeObject(forKey: "disclosureAccepted")
@@ -584,7 +597,10 @@ final class AppState: ObservableObject {
     /// The voice is set to stay on this Mac: the Whisper server or a speech
     /// model downloaded in Settings > Voice. Live, which streams the mic, stays off.
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
-    var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
+    var brainArguments: [String] {
+        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
+            + ["--search", firstLook ? "" : activeSearch]
+    }
 
     /// What the connected brain says about its speech-to-text
     /// (`session.created.voice_local`); nil before it says so or for an older brain.
@@ -613,11 +629,22 @@ final class AppState: ObservableObject {
     /// Who receives data: the model's company, the Live model's (only while
     /// Live is on), OpenAI when its key is saved (speech-to-text and the
     /// safety check), and whoever the connected brain reported it uses.
-    func recipients(includeLive: Bool) -> [String] {
+    var activeSearch: String {
+        guard effectiveMode == .guide, captureMode == .screen,
+              let search = BrainLaunch.SearchProvider(rawValue: searchBackend), keyIsSaved(search.keyAccount) else { return "" }
+        return search.rawValue
+    }
+
+    func searchSettingsChanged() {
+        if session != nil || status == .connecting || !disclosureAccepted { connect() }
+    }
+
+    func recipients(includeLive: Bool, includeSearch: Bool = true) -> [String] {
         Disclosure.recipients(provider: provider, model: model, liveProvider: includeLive ? LiveProviders.forApp(liveProvider) : nil,
                               openAIKey: KeychainStore.has(account: "OPENAI_API_KEY"), localBaseURL: localBaseURL,
                               voiceLocal: voiceStaysLocal, decider: deciderSpec,
                               brainSpecs: brainReportsSpecs,
+                              search: includeSearch ? activeSearch : "",
                               baseURL: { self.brainBaseURL(vendor: $0) })
     }
 
@@ -653,7 +680,8 @@ final class AppState: ObservableObject {
     }
 
     var disclosureText: String {
-        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled)
+        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled,
+                            search: activeSearch, onRequest: effectiveMode == .guide)
     }
 
     /// The app Private mode shares, nil when none is picked.
@@ -717,7 +745,7 @@ final class AppState: ObservableObject {
     /// of that process only: the selected provider's, the Live model's, and
     /// OpenAI's (speech-to-text, safety checker). Read only for our own brain.
     var keyAccountsForBrain: [String] {
-        BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider))
+        BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider), search: activeSearch)
     }
 
     /// What to say when the app uses a brain it did not start.
@@ -946,6 +974,7 @@ final class AppState: ObservableObject {
             cfg.brainURL = url
         }
         cfg.mode = effectiveMode
+        if !firstLook, disclosureAccepted { cfg.searchBackend = activeSearch }
         cfg.driveConsent = driveConsent
         cfg.captureMode = captureMode
         cfg.targetApp = captureMode == .app ? sharedApp : nil  // Private mode: input and capture stay in that app
@@ -1052,6 +1081,10 @@ final class AppState: ObservableObject {
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
         s.events.task = { [weak self] t in self?.taskUpdated(t) }
+        s.events.searchStarted = { [weak self, weak s] search in
+            guard let self, let s, self.session === s else { return }
+            self.recordSearch(search)
+        }
         s.events.commandDone = { [weak self] c, out in
             if c.line.hasPrefix("type ") { self?.insertFinished(ok: out.ok, dryRun: c.mode == InputMode.dryRun.rawValue) }
             self?.commandDone(c, out)
@@ -1090,6 +1123,7 @@ final class AppState: ObservableObject {
 
     /// Ask about a user-selected crop: sends only the cropped image for this request.
     func askRegion(_ text: String, crop: RegionCrop.Rendered) {
+        guard effectiveMode == .guide else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let prompt = t.isEmpty ? RegionSelectionModel.defaultQuestion : t
         if let session, status == .connected, disclosureAccepted {
@@ -1355,6 +1389,7 @@ final class AppState: ObservableObject {
     func setLive(_ on: Bool) {
         if on == live { return }
         if !on { wantsLive = false; endLive(notify: true); return }
+        guard effectiveMode != .guide else { return }
         // Live streams the mic to its model: refused while the voice stays on
         // this Mac (the brain refuses it too), before asking for any consent.
         if voiceKeptLocal || voiceStaysLocal {
@@ -1561,6 +1596,15 @@ final class AppState: ObservableObject {
         var s = Step(id: c.cmd_id, line: c.line, text: Step.words(for: c.line), status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
         if let w = confirmStarted.removeValue(forKey: c.cmd_id) { s.waitedMs = Date().timeIntervalSince(w) * 1000 }
         TaskBook.record(s, session: brainSession, in: &tasks)
+    }
+
+    func recordSearch(_ search: SearchStarted) {
+        guard let company = BrainLaunch.SearchProvider(rawValue: search.provider)?.company,
+              let i = tasks.firstIndex(where: { $0.run == TaskBook.run(session: brainSession, task: search.task_id) }),
+              !tasks[i].steps.contains(where: { $0.id == search.cmd_id }) else { return }
+        tasks[i].steps.append(Step(id: search.cmd_id, line: "search \(search.query)",
+                                   text: "\(company) search · \(search.query)", status: .done, via: "search"))
+        HistoryStore.save(tasks, session: brainSession)
     }
 
     func clock(_ c: ClockReport) {

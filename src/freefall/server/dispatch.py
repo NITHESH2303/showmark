@@ -520,6 +520,13 @@ class SessionBrain(Brain):
             el["dialog"] = context
         return el
 
+    async def _search_started(self, query: str) -> None:
+        s = self.executor.s
+        if s.current is not None and self.search is not None:
+            await s.emit(
+                "search.started", cmd_id=s.cmd_id, task_id=str(s.current), provider=self.search.name, query=query
+            )
+
     async def _dispatch(self, cmd, timing, frame, assessment=None, plan=None):
         if cmd.verb == "point" or self.refuses(cmd):
             # Not sent to the client: the pointer lane returns lines, and each

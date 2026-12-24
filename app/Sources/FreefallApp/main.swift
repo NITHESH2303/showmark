@@ -108,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         state.cancelRegionSelection = { [weak self] in self?.cancelRegionSelector() }
+        state.selectRegion = { [weak self] in self?.openRegionSelector() }
         registerShortcuts()
         state.recordStatus()  // what `freefall-client doctor` reports for this app, not for a terminal
         // Look for a signed-in Codex CLI up front, so a user on the Demo model
@@ -345,6 +346,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func openRegionSelector() {
         if regionSelector.isOpen || regionCaptureTask != nil {
             cancelRegionSelector()
+            return
+        }
+        guard state.effectiveMode == .guide else {
+            state.notify(CompanionNotice(short: "Switch to Explain for region questions",
+                                         full: "Switch to Explain to ask about a selected region."), state: .error)
             return
         }
         guard state.disclosureAccepted else {

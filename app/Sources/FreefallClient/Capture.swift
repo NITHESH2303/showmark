@@ -903,6 +903,11 @@ extension ScreenCapturer {
         cfg.scalesToFit = true
 
         let ci = CIContext(options: [.cacheIntermediates: false])
+        // Mask vault windows on both sides of the one-shot capture, since a
+        // window may move while ScreenCaptureKit produces the image.
+        func vaultRects(_ windows: [[String: Any]]) -> [CGRect] {
+            PasswordManagers.rects(windows) { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        }
 
         if mode == .app {
             guard let targetName = targetApp, !targetName.isEmpty else {
@@ -935,7 +940,8 @@ extension ScreenCapturer {
             let targetRects = windows.map(\.frame)
             let rawBounds = targetRects.map { (x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height)) }
             let maskRects = CaptureSource.maskRects(windows: rawBounds, mapping: Mapping(shotW: shot.width, shotH: shot.height, display: display))
-            let redactedImg = Self.redacted(CIImage(cgImage: shot), fields: secureFields, width: shot.width, height: shot.height, area: display)
+            let vaults = vaultRects(preRawList) + vaultRects(rawList)
+            let redactedImg = Self.redacted(CIImage(cgImage: shot), fields: secureFields + vaults, width: shot.width, height: shot.height, area: display)
             guard !targetRects.isEmpty, !maskRects.isEmpty,
                   let maskedCG = ci.createCGImage(Self.masked(redactedImg, rects: maskRects, height: shot.height),
                                                   from: CGRect(x: 0, y: 0, width: shot.width, height: shot.height)) else {
@@ -951,11 +957,13 @@ extension ScreenCapturer {
         case .failure(let err): throw err
         }
         let filter = Self.displayFilter(scDisplay, content: content, includeOwn: includeOwnWindows, me: me)
+        let preRawList = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         let shot = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
-        guard let redactedShot = Self.redactFrozenImage(shot, fields: secureFields, display: display, context: ci) else {
+        let rawList = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        let vaults = vaultRects(preRawList) + vaultRects(rawList)
+        guard let redactedShot = Self.redactFrozenImage(shot, fields: secureFields + vaults, display: display, context: ci) else {
             throw RegionSelectionError.encodingFailed
         }
-        let rawList = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
         let windows = Self.regionWindows(from: rawList, on: display, ownPID: me, targetPID: nil, includeOwn: includeOwnWindows)
         return FrozenDisplayCapture(image: redactedShot, display: display, windows: windows)
     }

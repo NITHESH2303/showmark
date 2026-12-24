@@ -67,13 +67,21 @@ public enum BrainLaunch {
     /// brain uses for push-to-talk speech-to-text and the safety checker (it
     /// falls back to an offline checker without one). Other saved keys stay
     /// in the Keychain.
-    public static func brainKeyAccounts(provider name: String, liveProvider: String) -> [String] {
+    public enum SearchProvider: String, CaseIterable {
+        case exa, brave
+
+        public var company: String { self == .exa ? "Exa" : "Brave" }
+        public var keyAccount: String { rawValue.uppercased() + "_API_KEY" }
+    }
+
+    public static func brainKeyAccounts(provider name: String, liveProvider: String, search: String = "") -> [String] {
         let liveVendor = liveProvider.split(separator: ":").first.map { $0.lowercased() } ?? ""
         let liveKey = ["gemini-live": "GEMINI_API_KEY", "gemini": "GEMINI_API_KEY", "gemini-duplex": "GEMINI_API_KEY",
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
                        "openai": "OPENAI_API_KEY"][liveVendor]
         var out: [String] = []
-        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
+        let searchKey = SearchProvider(rawValue: search)?.keyAccount
+        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY", searchKey].compactMap({ $0 }) where !out.contains(a) {
             out.append(a)
         }
         return out

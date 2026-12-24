@@ -40,6 +40,7 @@ public enum EventType {
     public static let say = "say"
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
+    public static let searchStarted = "search.started"
     public static let error = "error"
 }
 
@@ -671,6 +672,13 @@ public struct NamedRoutine: Codable, Equatable, Sendable {
         self.name = name
         self.plan = plan
     }
+}
+
+public struct SearchStarted: Codable, Equatable, Sendable {
+    public var cmd_id: String
+    public var task_id: String
+    public var provider: String
+    public var query: String
 }
 
 public struct TaskUpdated: Codable, Equatable, Sendable {

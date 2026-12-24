@@ -1,6 +1,19 @@
 import AppKit
 import SwiftUI
 import Testing
+
+@MainActor @Test func explainIsDefaultAndSavedModesAreKept() throws {
+    let suite = "ai.freefall.explain-mode.\(UUID().uuidString)"
+    let store = try #require(UserDefaults(suiteName: suite))
+    defer { store.removePersistentDomain(forName: suite) }
+    store.set("Local", forKey: "provider")
+    let state = AppState(store: store)
+    #expect(state.mode == .guide && state.mode.title == "Explain" && !state.live)
+    state.setLive(true)
+    #expect(!state.live && !state.wantsLive)
+    state.mode = .background
+    #expect(AppState(store: store).mode == .background)
+}
 @testable import FreefallApp
 
 /// Public #854, #1007: the real SwiftUI command box, laid out off screen with

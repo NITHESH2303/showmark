@@ -1,6 +1,6 @@
 """Ask about a selected screen region (`input.text.append.region`).
 
-Offline only: uses FakeProvider, FakeDecider, synthetic PIL images and
+Offline only: uses FakeProvider, synthetic PIL images and
 in-process / Unix-socket sessions. No network, no real screen capture or input.
 """
 
@@ -13,10 +13,9 @@ import pytest
 from PIL import Image, ImageDraw
 
 from freefall.config import Config
-from freefall.decide.fake import FakeDecider
 from freefall.providers.fake import FakeProvider
 from freefall.server import Hub
-from freefall.server.session import HEADER, Session
+from freefall.server.session import Session
 
 from test_elements import FIELD, SEARCH, client as elements_client, payload
 from test_protocol_spec import errors as schema_errors
@@ -171,37 +170,16 @@ def test_region_request_excludes_existing_fullscreen_ring_and_elements(monkeypat
     asyncio.run(run())
 
 
-def test_region_request_background_click_not_marked_stale_by_fullscreen_ring(monkeypatch):
-    """In Background mode, a click on the crop works even when the session ring holds
-    continuous full-screen frames of a different size (never trips stale_target)."""
-    crop_bytes = make_crop_jpeg(100, 60)
-    planner = RecordingProvider('click 50 30\ndone "clicked Search"\n')
+def test_region_request_refuses_acting_mode(monkeypatch):
+    planner = RecordingProvider("click 50 30\n")
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
     async def run():
         async with client(mode="background", target_app="FixtureApp") as (ws, s):
-            reg = region_payload(
-                crop_bytes,
-                x=400,
-                y=200,
-                width=100,
-                height=60,
-                display=7,
-                scale=1,
-                frame_seq=2147483651,
-            )
-            await send(ws, "input.text.append", text="click this button", region=reg)
-            # Push a newer full-screen frame of a different size into the ring while running.
-            await ws.send(HEADER.pack(1, 2.0, 99) + make_crop_jpeg(128, 96, bg=(10, 10, 10)))
-            c = (await until(ws, "computer.commands"))["cmds"][0]
-            assert c["line"] == "click 50 30"
-            assert c["frame_seq"] == 2147483651
-            assert c["target"] == {"x": 50, "y": 30, "display": 7}
-            await ack(ws, c)
-            done_cmd = (await until(ws, "computer.commands"))["cmds"][0]
-            assert done_cmd["line"].startswith("done ")
-            await ack(ws, done_cmd)
-            await until(ws, "task.updated", state="done")
+            await send(ws, "input.text.append", text="click this button", region=region_payload(make_crop_jpeg()))
+            err = await until(ws, "error")
+            assert err["code"] == "bad_event"
+            assert s.job is None and not planner.received_images
 
     asyncio.run(run())
 
@@ -368,34 +346,6 @@ def test_region_request_works_after_and_during_frames_held_and_preserves_fresh_a
                 c = (await until(ws, "computer.commands"))["cmds"][0]
                 await ack(ws, c)
             await until(ws, "task.updated", state="done")
-
-    asyncio.run(run())
-
-
-def test_region_request_background_click_with_low_step_done_decider_does_not_repeat(monkeypatch):
-    """A frozen crop never streams post-action frames, so Background click + done
-    must not fail `verify_done` or repeat the click when a decider scores step_done low."""
-    crop_bytes = make_crop_jpeg(100, 60)
-    planner = RecordingProvider('click 50 30\ndone "clicked"\n')
-    decider = FakeDecider({"step_done": 0.1})
-    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
-    monkeypatch.setattr("freefall.server.session.get_decider", lambda *_: decider)
-
-    async def run():
-        async with client(mode="background", target_app="FixtureApp") as (ws, s):
-            reg = region_payload(
-                crop_bytes, x=200, y=120, width=100, height=60, display=1, scale=1, frame_seq=2147483662
-            )
-            await send(ws, "input.text.append", text="click this", region=reg)
-            c = (await until(ws, "computer.commands"))["cmds"][0]
-            assert c["line"] == "click 50 30"
-            await ack(ws, c)
-            done_cmd = (await until(ws, "computer.commands"))["cmds"][0]
-            assert done_cmd["line"].startswith("done ")
-            await ack(ws, done_cmd)
-            await until(ws, "task.updated", state="done")
-            assert len(planner.received_images) == 1
-            assert not any("step_done" in call["questions"] for call in decider.calls)
 
     asyncio.run(run())
 

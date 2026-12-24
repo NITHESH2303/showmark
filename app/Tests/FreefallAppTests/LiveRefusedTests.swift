@@ -10,6 +10,7 @@ import Testing
     /// Live asked for and refused: nothing opened, no consent asked.
     func refused(model: String = "", voiceLocal: Bool = false, brain: Bool? = nil) -> (short: String, full: String) {
         let state = onboardingState()
+        state.mode = .background
         state.speechModel = model
         state.voiceLocal = voiceLocal
         state.brainReportsVoiceLocal = brain

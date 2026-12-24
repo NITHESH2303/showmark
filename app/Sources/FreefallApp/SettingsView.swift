@@ -206,10 +206,38 @@ struct SettingsView: View {
 
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyAccount = "OPENAI_API_KEY"
+    @ViewState var searchKeyDraft = KeychainDraft()
 
     var models: some View {
         Form {
             brainSection
+            Section {
+                Picker("Look things up on the web", selection: $state.searchBackend) {
+                    Text("Off").tag("")
+                    ForEach(BrainLaunch.SearchProvider.allCases, id: \.rawValue) { Text($0.company).tag($0.rawValue) }
+                }
+                .onChange(of: state.searchBackend) { _, _ in searchKeyDraft = KeychainDraft() }
+                if let search = BrainLaunch.SearchProvider(rawValue: state.searchBackend) {
+                    if state.keyIsSaved(search.keyAccount) && !searchKeyDraft.replacing {
+                        LabeledContent("Saved in Keychain") {
+                            Button("Replace") { searchKeyDraft.beginReplacement() }
+                        }
+                    } else {
+                        HStack {
+                            SecureField("\(search.company) API key", text: $searchKeyDraft.value)
+                            Button("Save") {
+                                if searchKeyDraft.save(using: { KeychainStore.save($0, account: search.keyAccount) }) {
+                                    AppState.keyPresence.clear()
+                                    state.searchSettingsChanged()
+                                }
+                            }.disabled(!searchKeyDraft.canSave)
+                        }
+                    }
+                    if searchKeyDraft.saveFailed { Text("Could not save to Keychain. Try again.").foregroundStyle(.red) }
+                    Text("Sends short search phrases to \(search.company). Available in Explain with whole-screen sharing, including selected-region questions. See each phrase in History.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                }
+            }
             Section(header: FormHeader("API keys")) {
                 Picker("Key", selection: $keyAccount) {
                     ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }

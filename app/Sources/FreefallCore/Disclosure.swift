@@ -108,7 +108,8 @@ public enum Disclosure {
     public static func recipients(provider: String, model: String? = nil, liveProvider: String?, openAIKey: Bool,
                                   localBaseURL: String? = nil, voiceLocal: Bool = false,
                                   decider: String? = nil,
-                                  brainSpecs: [String] = [], baseURL: (String) -> String? = { _ in nil }) -> [String] {
+                                  brainSpecs: [String] = [], search: String = "",
+                                  baseURL: (String) -> String? = { _ in nil }) -> [String] {
         var out: [String] = []
         func add(_ name: String?) { if let name, !out.contains(name) { out.append(name) } }
         add(plannerName(provider: provider, model: model))
@@ -119,6 +120,7 @@ public enum Disclosure {
         add(deciderCompany(decider))
         if openAIKey { add("OpenAI") }
         brainSpecs.forEach { add(recipient(spec: $0, baseURL: baseURL)) }
+        add(BrainLaunch.SearchProvider(rawValue: search)?.company)
         return out
     }
 
@@ -223,15 +225,20 @@ public enum Disclosure {
     /// The first-run screen, shown once before any frame is sent. With
     /// `voiceLocal`, speech becomes text on this Mac and the voice is not sent.
     /// With memory on (the default) it also says what memory sends.
-    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false) -> String {
+    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false,
+                                search: String = "", onRequest: Bool = false) -> String {
+        let company = BrainLaunch.SearchProvider(rawValue: search)?.company
+        let recipients = recipients.filter { $0 != company }
+        let searchNotice = company.map { " Web lookup sends short search phrases to \($0). Your screen is shared only with your model and its configured services. See the exact phrase in History." } ?? ""
+        let when = onRequest ? "when you ask a question" : "while it is running"
         guard !recipients.isEmpty else {
-            let base = "Freefall reads your screen, your voice and the text of the app you are using on this Mac only, while it is running."
-            return memoryOn ? base + " " + memoryLocal : base
+            let base = "Freefall reads your screen, your voice and the text of the app you are using on this Mac only, \(when)."
+            return base + (memoryOn ? " " + memoryLocal : "") + searchNotice
         }
         let base = voiceLocal
-            ? "Freefall sends your screen and the text of the app you are using to \(list(recipients)), while it is running. Your voice stays on this Mac."
-            : "Freefall sends your screen, your voice and the text of the app you are using to \(list(recipients)), while it is running."
-        return memoryOn ? base + " " + memorySent : base
+            ? "Freefall sends your screen and the text of the app you are using to \(list(recipients)), \(when). Your voice stays on this Mac."
+            : "Freefall sends your screen, your voice and the text of the app you are using to \(list(recipients)), \(when)."
+        return base + (memoryOn ? " " + memorySent : "") + searchNotice
     }
 
     static let voiceStays = "; your voice stays on this Mac"

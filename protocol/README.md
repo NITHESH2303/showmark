@@ -60,10 +60,16 @@ on one side and not here fails the tests.
   full-screen frame leaves the client for that request) and echoes `frame_seq`
   on `computer.commands` so coordinates from the answer map back to the real
   screen. In Private mode a selection outside the target app is refused and
-  never widens capture.
-- Accessibility reads only the bound target. Secure text fields and everything
-  under them are never read or listed. Another app's name never goes to the
-  brain (`client.state.frontmost_app` is the target's name or null).
+  never widens capture. Region requests require Guide mode.
+- Accessibility reads the bound target, or the frontmost app in whole-screen
+  Guide. The client skips itself and password managers for whole-screen Guide
+  and revalidates element references before showing marks. Secure text fields
+  and everything under them are never read or listed. In Private mode another
+  app's name never goes to the brain.
+- The `search.exa` or `search.brave` capability authorizes that provider for a
+  Guide session with whole-screen sharing. The brain must also be configured
+  for that provider with a key. `search.started` gives the client the exact
+  normalized phrase for History. Search does not run as a client command.
 - Esc twice stops everything (`computer.input.nack` with scope `escape`). A client
   that draws clears its drawings on one Esc and says so (`draw.event` cleared).
 - Drawings never post input and are never drawn over a password field.
