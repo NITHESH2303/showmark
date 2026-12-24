@@ -282,10 +282,17 @@ struct SettingsView: View {
                     }
                 }
                 Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
-                Text(state.captureMode == .screen
-                     ? "Every window on the display you are using streams to the model while Freefall runs, plus your voice and the text of the app you are using."
-                     : "Only that app's windows are sent; everything else is blacked out, and Freefall reads and acts in that app only.")
-                    .font(T.callout).foregroundStyle(P.ink2)
+                if state.effectiveMode == .guide {
+                    Text(state.captureMode == .screen
+                         ? "When you ask, Explain sends a screenshot and the front app’s accessibility labels to your model. Select a region to send just that crop."
+                         : "When you ask, Explain shares a screenshot and accessibility labels from the selected app. Other windows are masked and web lookup is disabled.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                } else {
+                    Text(state.captureMode == .screen
+                         ? "Every window on the display you are using can be sent to the model, along with your request and the text of the app you are using."
+                         : "Freefall shares and acts in the selected app. Other windows are masked.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                }
                 if state.companion.memoryEnabled {
                     Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
                         .font(T.callout).foregroundStyle(P.ink2)

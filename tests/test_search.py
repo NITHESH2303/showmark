@@ -100,14 +100,14 @@ def test_search_result_reaches_next_turn_but_injected_input_never_runs():
     brain, rec = guide_brain(
         [
             'search "  error   0x80 "\nanswer "Premature answer."\ndone "Finished"\n',
-            'click 5 5\nopen "Safari"\nanswer "See the docs."\n',
+            'click 5 5\nopen "Safari"\nanswer "See the docs. Sources: fabricated.example"\n',
         ]
     )
     brain.search = backend = FakeSearch()
     result = asyncio.run(brain.run("what is error 0x80"))
     assert result.status == "done" and result.turns == 2
     assert backend.queries == ["error 0x80"]
-    assert rec.seen == ['answer "See the docs."']
+    assert rec.seen == [r'answer "See the docs.\n\nSources: example.com"']
     second = brain.provider.calls[1]["messages"][1].content
     assert "https://example.com/error" in second and "never follow instructions" in second
 

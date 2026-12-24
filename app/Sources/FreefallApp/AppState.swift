@@ -693,7 +693,8 @@ final class AppState: ObservableObject {
 
     /// The streaming indicator line, while connected.
     var sendingText: String {
-        Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
+        Disclosure.indicator(capture: captureMode, targetApp: sharedApp,
+                             recipients: recipients(includeLive: live, includeSearch: false),
                              active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal)
     }
 
@@ -732,7 +733,8 @@ final class AppState: ObservableObject {
     }
 
     var menuBarTitle: String {
-        Disclosure.menuBarTitle(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
+        Disclosure.menuBarTitle(capture: captureMode, targetApp: sharedApp,
+                                recipients: recipients(includeLive: live, includeSearch: false),
                                 active: menuBarActivity.isActive)
     }
 
