@@ -48,6 +48,10 @@ pub mod ev {
     pub const CONFIRM_REQUEST: &str = "confirm.request";
     pub const INK_DRAW: &str = "ink.draw";
     pub const SAY: &str = "say";
+    /// The words so far of a say line still streaming: display only, and
+    /// sent only to clients with the `say.stream` capability, so this client
+    /// ignores it (the `say` that follows carries the whole line).
+    pub const SAY_PARTIAL: &str = "say.partial";
     pub const TASK_UPDATED: &str = "task.updated";
     pub const CLOCK_REPORT: &str = "clock.report";
     pub const SEARCH_STARTED: &str = "search.started";
@@ -88,6 +92,7 @@ pub const BRAIN_TO_CLIENT: [&str; 16] = [
     ev::CONFIRM_REQUEST,
     ev::INK_DRAW,
     ev::SAY,
+    ev::SAY_PARTIAL,
     ev::TASK_UPDATED,
     ev::CLOCK_REPORT,
     ev::SEARCH_STARTED,
@@ -360,6 +365,8 @@ pub struct AxResult {
 pub struct SessionCreated {
     pub session: String,
     pub brain: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_key_env: Option<String>,
     #[serde(default)]
     pub provider: Option<String>,
     #[serde(default)]

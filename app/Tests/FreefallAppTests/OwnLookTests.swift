@@ -53,3 +53,14 @@ private func freshState(_ suite: String) throws -> (AppState, UserDefaults) {
     #expect(InputMode.menuOrder.map(\.title) == ["Explain", "Do it for me", "Use my mouse", "Practice run"])
     #expect(InputMode.allCases.map(\.rawValue).sorted() == ["background", "drive", "dry-run", "guide"])
 }
+
+/// The keyboard goes to the ask field in every mode, even after another text field.
+@MainActor @Test(arguments: ["Ask \(Brand.name) to do something", "Ask about your screen"])
+func theAskFieldIsFoundByItsOwnWords(_ words: String) {
+    let box = NSView(), other = NSTextField(string: ""), ask = NSTextField(string: "")
+    other.placeholderString = "Search"
+    ask.placeholderString = words
+    box.addSubview(other)
+    box.addSubview(ask)
+    #expect(CommandBoxFocus.askField(in: box) === ask)
+}

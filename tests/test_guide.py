@@ -291,6 +291,38 @@ def test_a_second_zoom_is_offered_a_search_when_search_is_on():
     assert "or search" in brain.provider.calls[2]["messages"][1].content
 
 
+class Shown:
+    """Stands in for the card that shows a say line's words as they stream."""
+
+    def __init__(self):
+        self.words = []
+
+    async def partial(self, text):
+        self.words.append(text)
+
+    def withdraw(self):
+        pass
+
+
+class NoHits:
+    name = "exa"
+
+    async def search(self, query):
+        return []
+
+
+def test_no_words_stream_out_beside_a_search():
+    guess = "It means the server is down."
+    brain, _ = guide_brain([f'search "http 429"\nsay "{guess}"\n', 'say "Too many requests."\n'])
+    brain.search, brain.say_stream = NoHits(), Shown()
+    brain.provider.delay_s = 0.01  # as a real reply: the search has run before the next line is written
+    result = asyncio.run(brain.run("what does this error mean"))
+    assert result.status == "done" and result.turns == 2
+    # Words written beside the search are a guess made before its results: never shown or said.
+    assert brain.say_stream.words and all("Too many requests.".startswith(w) for w in brain.say_stream.words)
+    assert brain.said == ["Too many requests."]
+
+
 class SlowFirst(FakeProvider):
     """The first question never gets its answer; later ones are answered at once."""
 
@@ -313,8 +345,12 @@ async def _ask_then_ask_again(monkeypatch, mode):
         first = session.current
         await send(ws, "input.text.append", text="where do I close this window?")
         if mode != "guide":
-            error = await until(ws, "error")
-            assert "busy" in error["message"] and session.current == first and not session.job.done()
+            async with asyncio.timeout(2):
+                while session.list is None:
+                    await asyncio.sleep(0.01)
+            assert session.current == first and not session.job.done()  # untouched; the new one waits
+            assert [t.title for t in session.tasks.list()][-1] == "where do I close this window?"
+            assert len(planner.calls) == 1
             return
         cmd = (await until(ws, "computer.commands"))["cmds"][0]
         assert cmd["line"] == 'say "Use the red button."'
@@ -330,6 +366,29 @@ def test_a_new_question_replaces_an_unfinished_one(monkeypatch):
 
 def test_a_new_request_never_replaces_an_acting_task(monkeypatch):
     asyncio.run(_ask_then_ask_again(monkeypatch, "background"))
+
+
+def test_questions_asked_during_a_list_of_questions_never_end_the_open_one(monkeypatch):
+    planner = SlowFirst(script='say "Use the red button."\n')
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+
+    async def run():
+        async with client(mode="guide") as (ws, session):
+            await session.start("1. where do I reload?\n2. where do I search?", user=True)
+            async with asyncio.timeout(2):
+                while not planner.calls:
+                    await asyncio.sleep(0.01)
+            first = session.current
+            # A selected region cannot wait in the list (its crop would be lost): refused.
+            with pytest.raises(ValueError, match="busy"):
+                await session.start("what is this?", user=True, region_frame=Frame(b"", W, H, 0))
+            assert session.current == first and not session.job.done()
+            # A plain question waits its turn.
+            queued = await session.start("where do I close this window?", user=True)
+            assert session.current == first and not session.job.done()
+            assert len(queued["list"]) == 3
+
+    asyncio.run(run())
 
 
 def test_only_whole_screen_guide_can_use_element_tables_without_a_target(monkeypatch):

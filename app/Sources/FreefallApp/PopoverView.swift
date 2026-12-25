@@ -60,6 +60,10 @@ struct PopoverView: View {
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
+        // Typing goes to the ask field when the box opens, not to a button
+        // (a space pressed the gear); CommandBoxFocus does it in AppKit too.
+        .defaultFocus($askFocused, true)
+        .onAppear { askFocused = true }
     }
 
     private var activity: some View {
@@ -195,7 +199,7 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
             .help("Talk: hold \(state.companion.talk.display)")
-            TextField(state.effectiveMode == .guide ? "Ask about your screen" : "Ask \(Brand.name) to do something", text: $state.draft)
+            TextField(state.effectiveMode == .guide ? CommandBoxFocus.explainPlaceholder : CommandBoxFocus.placeholder, text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .foregroundStyle(P.ink)
@@ -274,8 +278,14 @@ struct PopoverView: View {
             Circle().fill(state.live ? P.canopy : P.ink3).frame(width: 6, height: 6)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Live").font(T.label).foregroundStyle(P.ink)
-                Text(state.live ? (state.liveDetail ?? "Listening and watching") : "Talk while it watches and acts")
-                    .font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
+                if !state.live, let error = state.liveError {
+                    // Why Live did not start or stopped (a missing key, a dead proxy, a closed session), kept after it switched off.
+                    Text(error).font(T.caption).foregroundStyle(P.cutaway)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } else {
+                    Text(state.live ? (state.liveDetail ?? "Listening and watching") : "Talk while it watches and acts")
+                        .font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
+                }
             }
             Spacer()
             Toggle("", isOn: Binding(get: { state.live }, set: { state.setLive($0) }))
