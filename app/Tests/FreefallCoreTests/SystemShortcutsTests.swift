@@ -138,6 +138,16 @@ final class MemoryDefaults: UserDefaults {
         #expect(calls == 3)
     }
 
+    /// Asked from several threads at once, it once crashed the app tests.
+    @Test func keyAnswersCanBeAskedFromManyThreads() {
+        let cache = KeyPresence(ttl: 0, lookup: { $0.hasSuffix("1") })
+        DispatchQueue.concurrentPerform(iterations: 20_000) { i in
+            let account = "KEY_\(i % 40)"
+            if i % 500 == 0 { cache.clear() }
+            if cache.has(account) != account.hasSuffix("1") { Issue.record("wrong answer for \(account)") }
+        }
+    }
+
     @Test func severalKeyboardsMoveTheDefaultTalkShortcut() {
         let talk = SystemShortcuts.defaultTalk(symbolicHotKeys: nil, keyboardSources: 2)
         #expect(talk == SystemShortcuts.fallbackTalk)
