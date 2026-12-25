@@ -42,3 +42,22 @@ without our changes.
 Swift: all 843 tests pass on the final code. Python: a full run found one real failure (the
 `get_search` import), since fixed. The full run after that fix was stopped partway: 4 of 7
 parts passed, 3 did not finish, and no failure had shown.
+
+## Typing is confirmed before it counts (Task 4)
+
+Freefall pull request #250 at `047918c5`, plus one fix of ours.
+
+- In "Do it for me", typing that cannot be confirmed now stops the task instead of
+  counting as done. `type_not_delivered`: the full text did not arrive.
+  `type_unverified`: it could not be checked.
+- **The trade-off:** apps with no readable text field, such as Calculator, now stop with
+  `type_unverified` even when the typing worked. We keep this: stopping honestly is the
+  point of this stage.
+- **Our fix:** the pull request accepts text of nearly the right length, to allow for
+  autocorrect. That also accepted "Hello from prac" for "Hello from practice". Text
+  missing its end no longer counts. A trimmed space or line break at the end still does.
+- **Still accepted by mistake:** a few letters lost from the middle look the same as
+  autocorrect.
+- **Password fields** are never read back, so typing there still counts as done without
+  being confirmed.
+- Swift: all 880 tests pass (`onDeviceVoiceRendersTheReply` left out).

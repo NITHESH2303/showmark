@@ -635,7 +635,8 @@ public final class Executor {
                                                 after: value, afterRange: field.readRange()) {
                 return true
             }
-            guard Self.didAXInsertFuzzy(text, before: before, after: value) else {
+            guard Self.didAXInsertFuzzy(text, before: before, after: value),
+                  !Self.isCutShort(text, before: before, beforeRange: beforeRange, after: value) else {
                 fuzzyCandidate = nil
                 return false
             }
@@ -868,6 +869,30 @@ public final class Executor {
             return true
         }
         return false
+    }
+
+    /// True when only the start of `text` reached the field (in place of the
+    /// selection, if there was one). Its length can be close enough for a
+    /// fuzzy match, but autocorrect never drops the end. A missing end that is
+    /// only spaces or line breaks is not cut short: some fields trim it.
+    static func isCutShort(_ text: String, before: String, beforeRange: NSRange?, after: String) -> Bool {
+        var rest = before
+        if let range = beforeRange, range.length > 0, let selected = Range(range, in: before) {
+            rest.removeSubrange(selected)
+        }
+        // An empty web field reads as one line break, and may keep it at the end.
+        let wasBlank = rest.allSatisfy(\.isNewline)
+        let old = wasBlank ? [] : Array(normalizeAXText(rest))
+        var new = Array(normalizeAXText(after))
+        if wasBlank { while new.last?.isNewline == true { new.removeLast() } }
+        let typed = Array(normalizeAXText(text))
+        let count = new.count - old.count
+        guard count > 0, count < typed.count, !typed[count...].allSatisfy(\.isWhitespace) else { return false }
+        // Where the new characters can sit: what is before and after them is the old text.
+        let head = zip(old, new).prefix { $0 == $1 }.count
+        let tail = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+        guard old.count - tail <= head else { return false }
+        return ((old.count - tail)...head).contains { new[$0..<($0 + count)].elementsEqual(typed[..<count]) }
     }
 
     /// True when `after` reflects inserting `text` into `before`, allowing

@@ -1768,6 +1768,44 @@ import Testing
         #expect(!out.ok && out.error == "type_not_delivered")
     }
 
+    /// Text that stops short of its last characters is not done, however close
+    /// its length: autocorrect changes words, it does not drop the end.
+    @Test(arguments: [("", "", "Hello from prac"), ("\n", "", "Hello from prac\n"), ("Draft: ", " end", "Draft: Hello from prac end"),
+                      ("ends with H", "", "ends with HHello from prac")])
+    func backgroundTypeVerificationRejectsTextCutShort(_ before: String, _ tail: String, _ after: String) {
+        let out = typed("Hello from practice", before: before + tail, after: after)
+        #expect(!out.ok && out.error == "type_not_delivered")
+    }
+
+    @Test func backgroundTypeVerificationRejectsTextCutShortOverASelection() {
+        let out = typed("Hello from practice", before: "Say goodbye to them now", after: "Say Hello from prac now",
+                        selected: NSRange(location: 4, length: 15))
+        #expect(!out.ok && out.error == "type_not_delivered")
+    }
+
+    /// Some fields drop a trailing space or line break: the words all arrived.
+    @Test(arguments: ["Hello from practice ", "Hello from practice\n"])
+    func backgroundTypeVerificationAcceptsATrimmedEnd(_ text: String) {
+        #expect(typed(text, before: "", after: "Hello from practice").ok)
+    }
+
+    private func typed(_ text: String, before: String, after: String, selected: NSRange? = nil) -> ExecOutcome {
+        final class Field: EventPoster {
+            var value: String
+            let after: String
+            init(_ before: String, _ after: String) { value = before; self.after = after }
+            func post(_ e: OSEvent, to target: PostTarget) throws { value = after }
+        }
+        let poster = Field(before, after)
+        let ex = Executor(mode: .background, poster: poster)
+        ex.isAccessibilityTrusted = { true }
+        ex.fallbackTypeTimeout = { _ in 0.05 }
+        ex.axTypeSleep = { _ in }
+        let field = Executor.AXTextField(readValue: { poster.value }, isSettable: { _ in false },
+                                         set: { _, _ in false }, readRange: { selected })
+        return ex.backgroundTypeFallback(text, planned: [OSEvent(.unicode, text: text)], pid: 42, field: field)
+    }
+
     @Test func backgroundTypeVerificationWaitsForStableFuzzyMatch() {
         let before = "Draft: "
         let polls = ["Draft: the c", "Draft: the cat", "Draft: the cat"]
