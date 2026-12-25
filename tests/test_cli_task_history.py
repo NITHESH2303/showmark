@@ -172,6 +172,7 @@ def run_live_with_a_second_run_during_it(monkeypatch, tmp_path, second_args):
     `cli.main(second_args)` starts in a thread of its own, as another process would.
     Returns the second run's exit code and the task rows it left behind, read before
     the first run goes on. Nothing real is injected: the input backend only records."""
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     _fake_capture(monkeypatch)
     pin_cli_platform(monkeypatch)
     monkeypatch.setattr("freefall.act.backend.make_input_backend", lambda live: DryRunBackend())

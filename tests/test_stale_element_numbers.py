@@ -50,6 +50,7 @@ async def open_panel(ws):
 
 def test_a_number_written_after_the_layout_change_acts_on_this_turns_element(monkeypatch):
     planner = FakeProvider(script=["press #1\n", "press #2\n", 'done "stopped"\n'])
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
     async def run():
@@ -83,6 +84,7 @@ def test_a_number_planned_before_the_layout_change_keeps_its_table_and_replans(m
     still names t1's #2 (Exposure), so the client re-reads that slider and
     refuses if it moved. The brain replans on the new frame and table."""
     planner = FakeProvider(script=["press #1\npress #2\n", 'done "replanned"\n'])
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
     async def run():
@@ -135,6 +137,7 @@ def test_a_turn_whose_table_read_is_late_still_names_the_older_table(monkeypatch
     against t1, so the client re-reads t1's #2 (Exposure, which moved) and
     refuses it; nothing is resolved against a table the model never saw."""
     planner = FakeProvider(script=["press #1\n", "press #2\n", 'done "replanned"\n'])
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
     async def run():

@@ -219,6 +219,7 @@ def test_app_session_writes_no_typed_value(monkeypatch, tmp_path, capfd):
 
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: Planner())
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")  # stand-in: the task's start checks a key is set
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     cfg = Config(
         provider="fake",
         decider="fake",

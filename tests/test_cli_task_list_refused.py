@@ -13,6 +13,7 @@ from test_voice_local import _fake_capture
 
 
 def test_a_refused_second_task_of_a_list_touches_nothing(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     run_request(monkeypatch, tmp_path, "job b", 'note "b try"\n', max_turns=1)  # #1 unfinished
     _fake_capture(monkeypatch)
     pin_cli_platform(monkeypatch)

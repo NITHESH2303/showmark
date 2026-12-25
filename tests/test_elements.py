@@ -390,6 +390,7 @@ def test_tables_only_from_a_target_app_client():
 
 
 def test_planner_gets_the_table_and_acts_by_id(monkeypatch):
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 1.0}')
     planner = FakeProvider(script=['type #1 "Jev"\npress #2\ndone "searched"\n'])
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
@@ -414,6 +415,7 @@ def test_planner_gets_the_table_and_acts_by_id(monkeypatch):
 
 
 def test_stale_element_result_replans_on_a_newer_frame(monkeypatch):
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     planner = FakeProvider(script=["press #2\n", 'done "new"'])
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
@@ -508,6 +510,7 @@ def test_duplicate_numbers_reject_even_when_the_first_is_offscreen():
 def test_history_names_the_element_a_numbered_line_acted_on(monkeypatch):
     """Numbers belong to one turn's table (Calculator renumbers its keys as
     digits are typed, public #2294): the next turn sees which element ran."""
+    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
     planner = FakeProvider(script=["press #2\n", 'done "searched"'])
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
 
