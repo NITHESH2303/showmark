@@ -188,6 +188,31 @@ public struct AXNode: CustomStringConvertible {
         return false
     }
 
+    /// Whether the nearest row/cell (or the row around that cell) is selected:
+    /// it says so itself, or its table/outline lists it.
+    public var isSelectedByAX: Bool {
+        var node: AXNode? = self
+        for _ in 0..<8 {
+            guard let n = node else { return false }
+            if Self.selectRoles.contains(n.role), n.attr(kAXSelectedAttribute) as? Bool == true { return true }
+            if let rows = n.attr(kAXSelectedRowsAttribute) as? [AXUIElement] {
+                return rows.contains { row in chain(to: n).contains { CFEqual($0.element, row) } }
+            }
+            node = n.parent
+        }
+        return false
+    }
+
+    /// This element and its ancestors below `top`.
+    private func chain(to top: AXNode) -> [AXNode] {
+        var out: [AXNode] = [], node: AXNode? = self
+        while let n = node, out.count < 8, !CFEqual(n.element, top.element) {
+            out.append(n)
+            node = n.parent
+        }
+        return out
+    }
+
     public var isText: Bool { Self.textRoles.contains(role) }
     public var isPressable: Bool { Self.pressRoles.contains(role) || actions.contains(kAXPressAction) && role != "AXWindow" }
 

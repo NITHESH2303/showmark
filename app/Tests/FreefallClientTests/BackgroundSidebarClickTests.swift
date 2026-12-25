@@ -23,6 +23,7 @@ import Testing
         var hitPoint: CGPoint?
         e.backgroundHit = { _, p in hitPoint = p; return node }
         e.axSelect = { n in CFEqual(n.element, node.element) }
+        e.axSelected = { _ in true }
         let out = e.background(.click(x: 10, y: 20, button: .left, count: 1), planned: [],
                                planHeld: HeldState(), cursor: CGPoint(x: 10, y: 20), selection: nil)
         #expect(out.ok && out.via == "ax-select")
@@ -124,5 +125,31 @@ import Testing
     @Test func onlyRowAndCellRolesAreSelectable() {
         #expect(AXNode.selectRoles.contains("AXRow") && AXNode.selectRoles.contains("AXCell"))
         #expect(!AXNode.selectRoles.contains("AXButton") && !AXNode.selectRoles.contains("AXApplication"))
+    }
+
+    /// macOS accepting the request is not the row being selected (a header or a
+    /// disabled row accepts it and stays as it was): that is a failed step.
+    @Test func aRowThatDoesNotGetSelectedIsAFailedStep() {
+        let (e, poster) = executor()
+        e.backgroundHit = { _, _ in AXNode.application(pid: 42) }
+        e.axSelect = { _ in true }
+        e.axSelected = { _ in false }
+        e.axTypeSleep = { _ in }
+        let out = e.background(.click(x: 10, y: 20, button: .left, count: 1), planned: [],
+                               planHeld: HeldState(), cursor: CGPoint(x: 10, y: 20), selection: nil)
+        #expect(!out.ok && out.error == "row_not_selected" && out.via == "ax-select")
+        #expect(poster.log.isEmpty)  // no second click on top of the first
+    }
+
+    @Test func aRowThatIsSelectedALittleLaterCounts() {
+        let (e, _) = executor()
+        var looks = 0
+        e.backgroundHit = { _, _ in AXNode.application(pid: 42) }
+        e.axSelect = { _ in true }
+        e.axSelected = { _ in looks += 1; return looks == 3 }
+        e.axTypeSleep = { _ in }
+        let out = e.background(.click(x: 10, y: 20, button: .left, count: 1), planned: [],
+                               planHeld: HeldState(), cursor: CGPoint(x: 10, y: 20), selection: nil)
+        #expect(out.ok && out.via == "ax-select" && looks == 3)
     }
 }

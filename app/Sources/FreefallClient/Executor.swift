@@ -7,7 +7,7 @@ import FreefallCore
 public struct ExecOutcome: Sendable {
     public var ok: Bool
     public var error: String?
-    /// How it was done: "ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events",
+    /// How it was done: "ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "ax-select", "pid-events",
     /// "hid-events", "dry-run", "virtual", "noop".
     public var via: String
     /// Session-clock time when the OS event (or AX call) was issued.
@@ -163,6 +163,8 @@ public final class Executor {
         AXNode.application(pid: pid).elementOrDeepest(at: p)
     }
     public var axSelect: (AXNode) -> Bool = { $0.selectByAX() }
+    /// Whether the row/cell at the hit is selected now, read back after `axSelect`.
+    public var axSelected: (AXNode) -> Bool = { $0.isSelectedByAX }
     /// Test seam for `axClick`: maps the hit node to one link in a clickable
     /// ancestor chain without calling the real AX API. Restore in tests.
     var axClickTarget: (AXNode) -> AXClickTarget = { AXClickTarget($0) }
@@ -724,8 +726,18 @@ public final class Executor {
                 return ExecOutcome(ok: true, via: "ax-press", postedAt: t, observed: n.summary, planned: planned, cursor: cursor)
             }
         }
+        let t = clock.now()
         if axSelect(hit) {
-            let t = clock.now()
+            // Accepted is not selected: a header or a disabled row stays as it was.
+            var selected = axSelected(hit)
+            for _ in 0..<30 where !selected {
+                axTypeSleep(10_000)
+                selected = axSelected(hit)
+            }
+            guard selected else {
+                return ExecOutcome(ok: false, error: "row_not_selected", via: "ax-select", postedAt: t,
+                                   observed: chain[0].summary, planned: planned, cursor: cursor)
+            }
             return ExecOutcome(ok: true, via: "ax-select", postedAt: t, observed: chain[0].summary, planned: planned, cursor: cursor)
         }
         return nil

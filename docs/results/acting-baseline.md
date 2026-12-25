@@ -61,3 +61,22 @@ Freefall pull request #250 at `047918c5`, plus one fix of ours.
 - **Password fields** are never read back, so typing there still counts as done without
   being confirmed.
 - Swift: all 880 tests pass (`onDeviceVoiceRendersTheReply` left out).
+
+## Clicking a row selects it (Task 5)
+
+Freefall pull request #1499 at `442aa1d9`, plus one fix of ours.
+
+- In "Do it for me", a click on a sidebar or list row now selects it through macOS. Buttons
+  and text fields inside a row still come first.
+- **Our fix:** the pull request said done as soon as macOS accepted the request. The row is
+  now read back for up to about 0.3 s. If it is not selected, the step fails with
+  `row_not_selected`.
+- Tried on a real Mac list in a test window, with one row that refuses selection: macOS
+  accepted all three requests but selected only the two normal rows. The read-back was right
+  for each. Finder and System Settings have not been tried.
+- **Not covered:** a row that macOS will not select this way gets a plain click, as before,
+  and that click is not confirmed.
+- Swift: the full run passed 339 + 406 tests, then the app tests crashed in `KeyPresence`
+  (Freefall's code, not changed by this work). The app tests (146) then passed 3 of 3 runs.
+  Likely cause, not proven: two tests using its shared memory at the same time.
+  `onDeviceVoiceRendersTheReply` was left out.
