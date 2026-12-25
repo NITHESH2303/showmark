@@ -924,7 +924,7 @@ class Brain:
         self._searched = False  # guide: this turn asked for a web search
         self._zoomed = False  # guide: an earlier turn of this run asked to inspect
         self._pressed = False  # guide: this run was told to answer instead of zooming
-        self._answered_once = False  # guide: some turn of this run showed an answer or a mark
+        self._answered_once = False  # guide: some turn of this run showed or said an answer, or a mark
         self._refused_turn = False  # background: a global shortcut was refused, skip the rest of the turn
         # The client refused a line it may have half done (server/dispatch.py covered): its own
         # feedback says so, and REJECTED_FEEDBACK ("did not run") would say the opposite.
@@ -3944,6 +3944,7 @@ class Brain:
         self._search_count = 0
         self._search_sources.clear()
         self._zoomed = self._pressed = self._answered_once = False
+        said_before = len(self.said)  # a brain may run again: earlier words answer nothing here
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:
@@ -4158,7 +4159,7 @@ class Brain:
             # model that keeps asking to zoom would use every turn and end
             # as max_turns with the answer already on screen.
             final = self._zoomed and self._told and not self._searched
-            self._answered_once = self._answered_once or self._told
+            self._answered_once = self._answered_once or self._told or len(self.said) > said_before
             if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected or final):
                 # Answered (or nothing more to look at): the user acts next.
                 # Nothing changed on screen, so there is nothing to verify.

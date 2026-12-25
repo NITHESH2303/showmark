@@ -260,6 +260,19 @@ def test_endless_zooming_after_an_answer_keeps_the_answer():
     assert "point 40 18" in rec.seen
 
 
+def test_a_spoken_answer_is_kept_when_zooming_never_ends():
+    brain, _ = guide_brain(['say "Top left."\ninspect 0 0 32 24\n'] + ["inspect 0 0 32 24\n"] * 8)
+    brain.cfg.max_turns = 6
+    result = asyncio.run(brain.run("where"))
+    assert result.status == "done" and brain.said == ["Top left."]
+
+
+def test_words_said_for_an_earlier_question_do_not_answer_this_one():
+    brain, _ = guide_brain(['say "Top left."\n'] + ["inspect 0 0 32 24\n"] * 8)
+    assert asyncio.run(brain.run("where")).status == "done"
+    assert asyncio.run(brain.run("and the other one")).status == "no_answer"
+
+
 def test_running_out_of_turns_without_an_answer_says_so():
     brain, _ = guide_brain(["inspect 0 0 64 48\n", "inspect 0 0 32 24\n"])
     brain.cfg.max_turns = 2
