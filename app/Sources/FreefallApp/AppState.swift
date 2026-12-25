@@ -146,6 +146,7 @@ final class AppState: ObservableObject {
         didSet {
             defaults.set(mode.rawValue, forKey: "mode")
             if mode != oldValue {
+                returnsToExplain = false  // a mode the user picks stays
                 pendingText.removeAll { $0.crop != nil }
                 cancelRegionSelection()
                 if mode == .guide { endLive(notify: false); wantsLive = false }
@@ -378,6 +379,17 @@ final class AppState: ObservableObject {
     /// The card holds what went wrong (an error, a lost connection), not an
     /// answer: it says so and offers no Insert.
     @Published var answerIsProblem = false
+    /// The user's own words behind the answer on show; nil until its question
+    /// is finished, and when a model wrote the title.
+    @Published var answeredQuestion: String?
+    /// The answer on show belongs to the question still open.
+    private var answerAwaitsItsQuestion = false
+    /// The question whose on-screen answer was last copied into the box.
+    private var lastDrawnAnswer: String?
+    /// "Do it for me" is working: Explain comes back when that ends.
+    @Published private(set) var returnsToExplain = false
+    /// The user's tasks of that session which have not ended.
+    private var openDoItTasks: Set<String> = []
     /// Tries the brain again by itself after the connection drops.
     let reconnectPolicy = ReconnectPolicy()
     /// The try in progress after a drop; 0 when connected or not recovering.
@@ -1027,6 +1039,10 @@ final class AppState: ObservableObject {
 
     func failPending(_ why: String) {
         pendingText.removeAll()
+        if returnsToExplain {
+            session = nil  // it is already gone
+            backToExplain()
+        }
         if firstLook {
             firstLookState = .failed(why)
             endFirstLook()
@@ -1205,6 +1221,7 @@ final class AppState: ObservableObject {
             // line could not say it all, the card has the whole reason.
             let n = CompanionNotice.error(code: e.code, message: e.message)
             if n.full != n.short { self?.showProblem(n.full) }
+            if e.code == "missing_key" { self?.backToExplain() }  // refused before any task began
         }
         s.events.clock = { [weak self] c in self?.clock(c) }
         s.events.log = { NSLog("Freefall: %@", $0) }
@@ -1229,6 +1246,65 @@ final class AppState: ObservableObject {
             if status != .connecting { connect() }
         }
         draft = ""
+    }
+
+    // MARK: - Do it for me
+
+    /// The button under an answer: only in Explain, only for a real answer to
+    /// the user's own question, and not while something else runs.
+    var canDoIt: Bool {
+        mode == .guide && effectiveMode == .guide && answer != nil && !answerIsProblem
+            && answeredQuestion?.isEmpty == false && current == nil && pendingText.isEmpty
+    }
+
+    /// Acts on what the user asked. The answer is never sent: it can repeat
+    /// words from a web page, and those must not become orders.
+    func doItForMe() {
+        guard canDoIt, let question = answeredQuestion else { return }
+        let typed = draft
+        mode = .background
+        defaults.set(InputMode.guide.rawValue, forKey: "mode")  // quitting halfway opens in Explain
+        openDoItTasks = []
+        returnsToExplain = true
+        ask("Do this for me: " + question)
+        draft = typed  // what the user is writing is not this request
+        if pendingText.isEmpty { backToExplain() }  // a missing permission: nothing was sent
+    }
+
+    private func backToExplain() {
+        guard returnsToExplain else { return }
+        returnsToExplain = false
+        openDoItTasks = []
+        mode = .guide
+    }
+
+    /// Follows the "Do it for me" work to its end, including requests the
+    /// user queued behind it.
+    private func followDoIt(_ t: TaskUpdated) {
+        guard returnsToExplain, t.startedByUser else { return }
+        answeredQuestion = nil  // it started: one press per answer
+        guard t.state == "done" || t.state == "stopped" else {
+            openDoItTasks.insert(t.task_id)
+            return
+        }
+        openDoItTasks.remove(t.task_id)
+        if openDoItTasks.isEmpty { backToExplain() }
+    }
+
+    /// Pairs the answer on show with the question it answered.
+    private func pairAnswer(_ t: TaskUpdated) {
+        guard t.state == "done" || t.state == "stopped" else { return }
+        defer { answerAwaitsItsQuestion = false }
+        // Explain mostly answers on a card drawn on screen: show that one here
+        // too, once (the brain repeats finished tasks, and it may be dismissed).
+        let run = TaskBook.run(session: brainSession, task: t.task_id)
+        if t.state == "done", effectiveMode == .guide, lastDrawnAnswer != run,
+           let task = tasks.first(where: { $0.run == run }), let drawn = HistoryView.answer(of: task) {
+            lastDrawnAnswer = run
+            showAnswer(drawn)
+        }
+        guard answerAwaitsItsQuestion, t.state == "done", t.startedByUser, effectiveMode == .guide, !t.title.contains("[typed ") else { return }
+        answeredQuestion = t.title
     }
 
     /// Ask about a user-selected crop: sends only the cropped image for this request.
@@ -1374,6 +1450,7 @@ final class AppState: ObservableObject {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         cancelRegionSelection()
         session?.userStop()
+        if openDoItTasks.isEmpty { backToExplain() }  // "Do it for me" had not started
         cancelFirstLook("Stopped before it finished.")
     }
 
@@ -1590,6 +1667,8 @@ final class AppState: ObservableObject {
         answer = t
         answerNote = nil
         answerIsProblem = false
+        answeredQuestion = nil  // until its own question is finished
+        answerAwaitsItsQuestion = true
     }
 
     /// What went wrong, in full, in the answer card ("What happened").
@@ -1702,6 +1781,8 @@ final class AppState: ObservableObject {
         }
         saveHistory()
         demoProgress(t)
+        pairAnswer(t)
+        followDoIt(t)
     }
 
     func commandDone(_ c: WireCommand, _ out: ExecOutcome) {

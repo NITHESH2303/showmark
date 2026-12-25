@@ -98,3 +98,20 @@ Freefall pull request #408 at `e5526a45`, plus two wording fixes of ours.
   whole suite). Eight tests relied on 0.5 counting as done and now use a checker that answers.
 - Swift: core and client tests pass (340 + 406). The app tests crashed again in `KeyPresence`
   in the full run, then passed 3 of 3 repeat runs (146 tests).
+
+## The "Do it for me" button (Task 7)
+
+- Sits beside Copy and Insert, only in Explain and only under a real answer. It sends
+  `Do this for me: <your question>`, never the answer, then the app goes back to Explain
+  when the work ends, fails to start, or loses its connection.
+- **Beyond the plan:** Explain usually answers on a card drawn on screen, and that text never
+  reached the app's box, so the button would rarely have appeared. The box now shows it too.
+- One press per answer once the work has started. Requests queued behind it finish first.
+- **Known limit:** if the AI ends by asking a question back, the app is in Explain again by
+  the time you reply.
+- **Lists:** decided on 26 December 2026 that a list stops after a task that could not be
+  confirmed. A list means numbered or bulleted lines, or requests typed while one runs. "Do A,
+  then B" in one sentence is a single task.
+- `KeyPresence` now has a lock; that was the crash noted under Tasks 5 and 6.
+- Swift: 902 tests pass in one run (`onDeviceVoiceRendersTheReply` left out). Not yet tried
+  in the real app.

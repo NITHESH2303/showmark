@@ -59,7 +59,7 @@ enum WindowsRender {
                 s.label = .thinking
                 s.tasks.insert(TaskRecord(id: "4", title: "What should I do on this page?", state: "active", started: Date().addingTimeInterval(-3), mode: "guide"), at: 0)
             }),
-            ("box-answer", { explain(s); s.answer = longAnswer }),
+            ("box-answer", { explain(s); s.answer = longAnswer; s.answeredQuestion = "Which invoices are overdue?" }),
             ("box-problem", { explain(s); s.answer = "ChatGPT did not answer in time. Your question was not lost: ask it again."; s.answerIsProblem = true }),
             ("box-offline", { explain(s); s.status = .unreachable("off"); s.brainNote = "The brain did not start." }),
             ("box-act", { _ = Shots.sample() }),
