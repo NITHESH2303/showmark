@@ -154,3 +154,12 @@ def test_timeout_is_logged(capsys):
     errors, notes, _ = finish(raises=TimeoutError())
     assert errors == [{"code": "timeout", "message": "Task exceeded its time limit"}]
     assert "timeout: Task exceeded its time limit" in capsys.readouterr().err
+
+
+def test_only_a_missing_verdict_counts_as_could_not_tell():
+    from freefall.server.session import could_not_tell
+
+    assert could_not_tell("model said done but step_done was inconclusive (p=0.5)")
+    assert could_not_tell("model said done but step_done returned no verdict")
+    for doubt in (None, "", "model said done but step_done p=0.20 < 0.5", "the last line was refused"):
+        assert not could_not_tell(doubt)

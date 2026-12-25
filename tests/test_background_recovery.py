@@ -167,6 +167,26 @@ def test_local_screen_check_reports_an_inconclusive_task_to_the_client(monkeypat
     assert len(seen) == 1
 
 
+def test_a_follow_up_is_not_told_an_unconfirmed_task_was_not_finished(monkeypatch):
+    """The checker could not tell, so the work may well be done: "not finished"
+    would invite the next request to do it, or send it, a second time."""
+    as_brain_host(monkeypatch, "macos")
+    planner(monkeypatch, [['done "wrote the note"']], [])
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            s.cfg.decider = "local"
+            await send(ws, "memory.set", text="x")
+            await send(ws, "input.text.append", text="write the note")
+            await ack(ws, (await until(ws, "computer.commands"))["cmds"][0])
+            await until(ws, "task.updated", state="stopped")
+            return s._history[-1][3]
+
+    outcome = asyncio.run(run())
+    assert outcome == "said done, but the screen check could not confirm it; wrote the note"
+
+
 def test_refusals_in_a_row_are_capped(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     seen = []

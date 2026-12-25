@@ -34,6 +34,17 @@ import Testing
         #expect(CompanionNotice.error(code: "task", message: slow).short == "The model took too long")
     }
 
+    /// The checker could not tell: plain words on the card too, never its raw score.
+    @Test func aTaskThatCouldNotBeCheckedSaysSoInPlainWords() {
+        for why in ["model said done but step_done was inconclusive (p=0.5)", "model said done but step_done returned no verdict"] {
+            let n = CompanionNotice.error(code: "unverified", message: "Task ended without verification: " + why)
+            #expect(n.short == "Done, but I could not confirm it")
+            #expect(n.full == "Done, but I could not confirm it. Please check the result yourself.")
+        }
+        let shown = "Task ended without verification: model said done but step_done p=0.20 < 0.5"
+        #expect(CompanionNotice.error(code: "unverified", message: shown).full == shown)  // the checker did see a problem
+    }
+
     @Test func aRetypeStopSaysSoAndTheCardKeepsTheReason() {
         let retype = "Stopped: the same text was typed in 2 turns in a row without finishing the task, so it was not typed a third time (the field may now hold it twice). Check the field."
         let n = CompanionNotice.error(code: "stuck", message: retype)

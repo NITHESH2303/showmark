@@ -80,3 +80,21 @@ Freefall pull request #1499 at `442aa1d9`, plus one fix of ours.
   (Freefall's code, not changed by this work). The app tests (146) then passed 3 of 3 runs.
   Likely cause, not proven: two tests using its shared memory at the same time.
   `onDeviceVoiceRendersTheReply` was left out.
+
+## "I can't tell" is not "done" (Task 6)
+
+Freefall pull request #408 at `e5526a45`, plus two wording fixes of ours.
+
+- The built-in checker cannot judge a screen and always answers 0.5. That no longer counts as
+  done: the task ends `unverified` and the action is not repeated.
+- **On this Mac nearly every "Do it for me" task will now end as "Done, but I could not
+  confirm it"**, because no OpenAI key is saved for a checker that can judge a screen.
+- **Lists stop early:** `unverified` counts as a failure in a list of tasks, so "do A, then B"
+  stops after A unless the request says to keep going.
+- **Our fixes:** the answer card said `step_done was inconclusive (p=0.5)`; it now says to
+  check the result yourself. A follow-up request was told the task was "not finished", which
+  invites doing it twice; it is now told the check could not confirm it.
+- Python: every test file that uses the checker or the shared session helpers passes (not the
+  whole suite). Eight tests relied on 0.5 counting as done and now use a checker that answers.
+- Swift: core and client tests pass (340 + 406). The app tests crashed again in `KeyPresence`
+  in the full run, then passed 3 of 3 repeat runs (146 tests).

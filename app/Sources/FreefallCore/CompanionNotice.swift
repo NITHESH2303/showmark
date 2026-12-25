@@ -54,6 +54,10 @@ public struct CompanionNotice: Equatable, Sendable {
             short = "I couldn't find an answer"
         case "unverified":
             short = "Done, but I could not confirm it"
+            // No verdict either way: the raw score says nothing to a person.
+            if lower.contains("inconclusive") || lower.contains("returned no verdict") {
+                return CompanionNotice(short: short, full: short + ". Please check the result yourself.")
+            }
         case "instant":
             short = "That command did not run"
         case "insert":

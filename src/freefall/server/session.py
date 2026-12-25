@@ -359,6 +359,12 @@ def acting_code(exc: AgentActing) -> str:
     return "acting_lock" if isinstance(exc, LockUnavailable) else "agent_acting"
 
 
+def could_not_tell(error: str | None) -> bool:
+    """The done check gave no verdict either way. Other unverified runs saw a
+    reason to doubt it (a refused line, nothing changed, a low score)."""
+    return "inconclusive" in (error or "") or "returned no verdict" in (error or "")
+
+
 def failure_note(result, message: str) -> str:
     """The History note of a failed task. An unverified run keeps the
     model's claim, marked as unverified so it never reads as a success."""
@@ -1885,7 +1891,11 @@ class Session:
             else:
                 said = " ".join(b.said[-2:])
                 outcome = result.summary or said or result.status
-                if result.status != "done":
+                if result.status == "unverified" and could_not_tell(result.error):
+                    # It may well be done: "not finished" would invite the
+                    # next request to do it a second time.
+                    outcome = f"said done, but the screen check could not confirm it; {outcome}"
+                elif result.status != "done":
                     outcome = (
                         f"not finished ({result.status}); {outcome}"
                         if outcome != result.status
