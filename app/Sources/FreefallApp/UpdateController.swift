@@ -60,7 +60,7 @@ final class UpdateController: NSObject {
     var lastCheck: Date? { state.defaults.object(forKey: "updateLastCheck") as? Date }
 
     func dailyTick() {
-        guard phase == .idle,
+        guard Brand.hasOwnUpdates, phase == .idle,
               UpdateCheck.shouldCheck(.daily, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         check(.daily)
     }
@@ -123,6 +123,7 @@ final class UpdateController: NSObject {
     // MARK: - Steps
 
     func check(_ trigger: UpdateCheck.Trigger) {
+        guard Brand.hasOwnUpdates else { return }  // the feed is Freefall's: it would replace this app
         guard phase == .idle, UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         guard let r = runner() else {
             if trigger == .user { fail(BrainLaunch.notInstalledMessage, releases: nil) }

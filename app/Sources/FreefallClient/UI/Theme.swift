@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Freefall design tokens. Every colour, font,
+/// Design tokens: blue ink and a yellow highlighter on paper. Every colour, font,
 /// radius, spring and timing used by the overlay and the app comes from here.
 public enum Theme {
     /// Light/dark colour from two hex values (alpha optional).
@@ -13,11 +13,13 @@ public enum Theme {
     }
 
     public enum Palette {
-        public static let canopy = dynamic(0xFF6233, 0xFF7246)
-        public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
-        public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
-        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.12, da: 0.16)
-        public static let sky = dynamic(0x5E9BFF, 0x7EAFFF)
+        public static let canopy = dynamic(0x2F54EB, 0x7C95FF)
+        public static let canopyHi = dynamic(0x5C7CFA, 0x9DB0FF)
+        public static let canopyDeep = dynamic(0x1D39C4, 0x5B78F5)
+        public static let canopySoft = dynamic(0x2F54EB, 0x7C95FF, la: 0.10, da: 0.18)
+        public static let sky = dynamic(0x0E9AA7, 0x45C9D3)
+        /// The highlighter: only ever a wash behind something, never text.
+        public static let highlighter = dynamic(0xFFE14D, 0xFFE14D)
         public static let hold = dynamic(0xF2A600, 0xFFBB2E)
         public static let holdDeep = dynamic(0xD48A00, 0xE8A010)
         public static let cutaway = dynamic(0xE3365A, 0xFF5577)
@@ -44,9 +46,9 @@ public enum Theme {
         public static func body(for s: BuddyState) -> LinearGradient {
             LinearGradient(colors: colors(for: s), startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-        /// Altitude: high (cool) to horizon (warm), for onboarding art.
+        /// Paper to highlighter, for onboarding art.
         public static let altitude = LinearGradient(
-            colors: [Color(nsColor: NSColor(hex: 0x8DB3EC)), Color(nsColor: NSColor(hex: 0xC9D3EA)), Color(nsColor: NSColor(hex: 0xF6C9A8)), Color(nsColor: NSColor(hex: 0xF4A27C))],
+            colors: [Color(nsColor: NSColor(hex: 0xDCE5FF)), Color(nsColor: NSColor(hex: 0xEEF2FF)), Color(nsColor: NSColor(hex: 0xFFF6D1)), Color(nsColor: NSColor(hex: 0xFFEC9C))],
             startPoint: .top, endPoint: .bottom)
     }
 

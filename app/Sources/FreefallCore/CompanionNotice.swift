@@ -50,6 +50,8 @@ public struct CompanionNotice: Equatable, Sendable {
             short = lower.contains("same text was typed") ? "Typed the same text again, so I stopped" : "Stuck on the same step, so I stopped"
         case "max_turns":
             short = "Ran out of steps before finishing"
+        case "no_answer":
+            short = "I couldn't find an answer"
         case "unverified":
             short = "Done, but I could not confirm it"
         case "instant":
@@ -93,7 +95,7 @@ public struct CompanionNotice: Equatable, Sendable {
     /// The card says what to do next for a model failure, unless the brain
     /// already did (it leads its message with the step).
     static func withNextStep(_ full: String, code: String) -> String {
-        let named = ["timeout", "stuck", "max_turns", "unverified", "instant", "insert", "agent_acting", "acting_lock",
+        let named = ["timeout", "stuck", "max_turns", "no_answer", "unverified", "instant", "insert", "agent_acting", "acting_lock",
                      "audio", "audio_busy", "audio_empty", "capture_start"]
         guard !named.contains(code), let step = modelProblem(full.lowercased())?.step else { return full }
         let known = [keyStep, quotaStep, slowStep, networkStep, "Re-enter the key", "Wait a minute",
@@ -109,21 +111,21 @@ public struct CompanionNotice: Equatable, Sendable {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
             short: "Lost the brain. Reconnecting",
-            full: "Freefall lost its connection to the brain" + (why.isEmpty ? "" : " (\(why))")
+            full: "\(Brand.name) lost its connection to the brain" + (why.isEmpty ? "" : " (\(why))")
                 + ". It is reconnecting by itself (try \(attempt) of \(total)). Nothing runs until it is back.")
     }
 
     /// Back after a lost connection.
     public static let reconnected = CompanionNotice(
         short: "Back online",
-        full: "Freefall is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it.")
+        full: "\(Brand.name) is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it.")
 
     /// Every try failed: the user decides what next.
     public static func gaveUp(reason: String, tries: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
             short: "Can't reach the brain",
-            full: "Freefall could not reach the brain after \(tries) tries" + (why.isEmpty ? "" : " (\(why))")
+            full: "\(Brand.name) could not reach the brain after \(tries) tries" + (why.isEmpty ? "" : " (\(why))")
                 + ". Check Settings > Brain, or ask again to try once more.")
     }
 

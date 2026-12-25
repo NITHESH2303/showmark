@@ -43,6 +43,12 @@ import Testing
         #expect(CompanionNotice.error(code: "stuck", message: other).short == "Stuck on the same step, so I stopped")
     }
 
+    @Test func aQuestionWithNoAnswerSaysSo() {
+        let message = "I couldn't find an answer on this screen. Try asking about one part of it, or zoom in on it yourself first."
+        let n = CompanionNotice.error(code: "no_answer", message: message)
+        #expect(n.short == "I couldn't find an answer" && n.full == message)
+    }
+
     /// A model failure says what to do next.
     @Test func aModelFailureSaysWhatToDoNext() {
         let quota = "Task failed: ProviderError: HTTP 429 from api.example.com: rate limit reached"

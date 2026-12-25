@@ -13,7 +13,7 @@ enum DrawMetrics {
     static let cardWidth: CGFloat = 260
     static let answerWidth: CGFloat = 380
     static let answerMaxHeight: CGFloat = 420
-    /// The Freefall mark (an "F" disc) that starts every label, pill and text,
+    /// The app's mark (a nib in a disc) that starts every label, pill and text,
     /// so no drawn word passes for the system's or another app's. Its width
     /// with the gap after it.
     static let mark: CGFloat = 14
@@ -251,7 +251,8 @@ enum DrawRenderer {
             c.stroke(path, with: .color(.black.opacity(0.28)), style: StrokeStyle(lineWidth: w + 2.5, lineCap: .round, lineJoin: .round))
             c.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
             if (item.spec.shape == .box || item.spec.shape == .highlight), k >= 1 {
-                c.fill(full, with: .color(color.opacity(0.08)))
+                // Our own marks get a highlighter wash; a colour the answer chose keeps its tint.
+                c.fill(full, with: .color(item.spec.color == nil ? Theme.Palette.highlighter.opacity(0.20) : color.opacity(0.08)))
             }
             if item.spec.shape == .arrow, k > 0.8, let a = item.place.points.first, let b = item.place.points.last {
                 var h = c
@@ -310,13 +311,14 @@ enum DrawRenderer {
                at: CGPoint(x: p.x + DrawMetrics.markSpan, y: p.y), anchor: .leading)
     }
 
-    /// The Freefall mark: a small disc with an "F", the same on every drawn word.
+    /// The app's mark: a small disc with the nib, the same on every drawn word.
     static func mark(at p: CGPoint, disc: Color, ink: Color, in c: inout GraphicsContext) {
         let d = DrawMetrics.mark
         let r = CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)
         c.fill(Path(ellipseIn: r), with: .color(disc))
-        let f = c.resolve(Text("F").font(.system(size: 9.5, weight: .heavy, design: .rounded)).foregroundColor(ink))
-        c.draw(f, at: p)
+        let n = r.insetBy(dx: 2.4, dy: 2.4)
+        c.fill(NibShape().path(in: n), with: .color(ink))
+        c.fill(NibSlit().path(in: n), with: .color(disc))
     }
 
     static func badge(_ item: DrawItem, in c: inout GraphicsContext, progress k: Double, reduce: Bool, bounds: CGRect? = nil) {
@@ -410,20 +412,38 @@ struct NoteCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: icon ?? "text.bubble.fill").foregroundStyle(accent).font(.system(size: 11, weight: .semibold))
-                Text("Freefall").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
+                Text("\(Brand.name)").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
             }
             .frame(height: DrawMetrics.cardHeader - 4)
             Text(text).font(Font(DrawMetrics.cardFont)).foregroundStyle(Theme.Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall note: \(text)")
+        .accessibilityLabel("\(Brand.name) note: \(text)")
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3).padding(.vertical, 8).padding(.leading, 4)
         }
         .floatingSurface(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+}
+
+/// An answer's words, formatted: headings, steps, lists and code. The answer
+/// card on screen and the command box show the same thing.
+public struct AnswerBody: View {
+    let text: String
+    var accent: Color
+    public init(_ text: String, accent: Color = Theme.Palette.canopy) {
+        self.text = text
+        self.accent = accent
+    }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(AnswerBlock.parse(text).enumerated()), id: \.offset) { _, b in AnswerCard.block(b, accent: accent) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.openURL, OpenURLAction { _ in .discarded })
     }
 }
 
@@ -440,7 +460,7 @@ struct AnswerCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: icon ?? "text.bubble.fill").foregroundStyle(accent).font(.system(size: 12, weight: .semibold))
-                Text("Freefall").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
+                Text("\(Brand.name)").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ink2)
                 Spacer()
                 // Plain SwiftUI taps (no AppKit buttons): the same in the panel and in offscreen renders.
                 CardButton(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", help: "Copy the answer") {
@@ -466,20 +486,17 @@ struct AnswerCard: View {
         // Belt and braces with attributed(): no URL ever opens from the card.
         .environment(\.openURL, OpenURLAction { _ in .discarded })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall's answer")
+        .accessibilityLabel("\(Brand.name)'s answer")
     }
 
     var blocks: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(AnswerBlock.parse(text).enumerated()), id: \.offset) { _, b in block(b) }
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .padding(.bottom, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        AnswerBody(text, accent: accent)
+            .padding(.horizontal, 14)
+            .padding(.top, 4)
+            .padding(.bottom, 14)
     }
 
-    func inline(_ s: String) -> Text { Text(Self.attributed(s)) }
+    static func inline(_ s: String) -> Text { Text(attributed(s)) }
 
     /// Bold, italic and code from inline markdown, never a live link: a
     /// `[text](url)` or `<url>` becomes plain text, so nothing on the card
@@ -492,7 +509,7 @@ struct AnswerCard: View {
         return md
     }
 
-    @ViewBuilder func block(_ b: AnswerBlock) -> some View {
+    @ViewBuilder static func block(_ b: AnswerBlock, accent: Color) -> some View {
         switch b {
         case .heading(let level, let t):
             inline(t).font(.system(size: level == 1 ? 15 : 13.5, weight: .semibold)).foregroundStyle(Theme.Palette.ink)

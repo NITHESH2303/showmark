@@ -70,8 +70,8 @@ struct SettingsView: View {
     var general: some View {
         Form {
             Section(header: FormHeader("Behaviour")) {
-                LabeledContent("Input mode") {
-                    ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
+                LabeledContent("When I ask") {
+                    ModeMenu(mode: $state.mode, driveAllowed: state.driveConsent)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -84,13 +84,13 @@ struct SettingsView: View {
                     }
                     Text("Careful waits for the screen to settle after every step.").font(T.callout).foregroundStyle(P.ink2)
                 }
-                Toggle("Show the buddy", isOn: $state.showBuddy)
+                Toggle("Show the pen on screen", isOn: $state.showBuddy)
                 Toggle("Follow my cursor when idle", isOn: $state.followCursor)
             }
             Section(header: FormHeader("Drawing on screen")) {
                 Toggle(isOn: $state.drawingOn) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Let Freefall draw on my screen")
+                        Text("Let \(Brand.name) draw on my screen")
                         Text("Boxes, arrows, numbered steps, notes and written answers. Esc clears them; click one to dismiss it.")
                             .font(T.callout).foregroundStyle(P.ink2)
                     }
@@ -126,13 +126,13 @@ struct SettingsView: View {
             Toggle(isOn: $state.confirmRisky) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ask before sending, deleting, paying or entering a password")
-                    Text("Off: Freefall asks only before quitting an app or closing a window or tab.").font(T.callout).foregroundStyle(P.ink2)
+                    Text("Off: \(Brand.name) asks only before quitting an app or closing a window or tab.").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
             Stepper(value: $state.countdown, in: 1...10) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text("Countdown"); Spacer(); Text("\(state.countdown) s").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2) }
-                    Text("How long a confirmation waits. If you don't choose Now, Freefall does not do it.").font(T.callout).foregroundStyle(P.ink2)
+                    Text("How long a confirmation waits. If you don't choose Now, \(Brand.name) does not do it.").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
             Toggle(isOn: $state.driveConsent) {
@@ -153,23 +153,9 @@ struct SettingsView: View {
     }
 
     var brainSection: some View {
-        Section(header: FormHeader("Brain")) {
-            LabeledContent("Brain") {
-                HStack(spacing: 8) {
-                    statusDot
-                    TextField("", text: $state.brainURL).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 230)
-                    if case .unreachable = state.status { Button("Retry") { state.connect() } }
-                }
-            }
+        Section(header: FormHeader("AI")) {
             if let note = state.brainNote {
                 Text(note).font(T.callout).foregroundStyle(P.ink2).textSelection(.enabled)
-            }
-            Toggle(isOn: $state.autoStartBrain) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Start the brain automatically")
-                    Text("When nothing answers at a local brain URL, Freefall starts one with your model and keys.")
-                        .font(T.callout).foregroundStyle(P.ink2)
-                }
             }
             LabeledContent("Provider and model") {
                 HStack {
@@ -186,6 +172,27 @@ struct SettingsView: View {
             }
             ModelPicksNote(provider: state.provider, model: state.model)
             ChatGPTPlanRow(state: state)
+        }
+    }
+
+    /// The helper that talks to the AI. It starts by itself; this is for
+    /// people who run their own.
+    var advancedSection: some View {
+        Section(header: FormHeader("Advanced")) {
+            LabeledContent("Helper address") {
+                HStack(spacing: 8) {
+                    statusDot
+                    TextField("", text: $state.brainURL).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 230)
+                    if case .unreachable = state.status { Button("Retry") { state.connect() } }
+                }
+            }
+            Toggle(isOn: $state.autoStartBrain) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start the helper automatically")
+                    Text("It runs on this Mac and talks to the AI you picked. Leave this on unless you run your own.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                }
+            }
         }
     }
 
@@ -260,9 +267,10 @@ struct SettingsView: View {
                     }
                 }
                 if keyDraft.saveFailed { Text("Could not save to Keychain. Try again.").foregroundStyle(.red) }
-                Text("Keys stay in your login Keychain. Freefall hands the selected model's key (and the OpenAI key, for voice) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment.")
+                Text("Keys stay in your login Keychain. Only the helper on this Mac gets them, and only the ones your choices need: never in files or logs. A helper you run yourself uses its own keys.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
+            advancedSection
         }
     }
 
@@ -290,7 +298,7 @@ struct SettingsView: View {
                 } else {
                     Text(state.captureMode == .screen
                          ? "Every window on the display you are using can be sent to the model, along with your request and the text of the app you are using."
-                         : "Freefall shares and acts in the selected app. Other windows are masked.")
+                         : "\(Brand.name) shares and acts in the selected app. Other windows are masked.")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
                 if state.companion.memoryEnabled {
@@ -303,7 +311,7 @@ struct SettingsView: View {
                 }
             }
             Section(header: FormHeader("What the model sees")) {
-                Toggle("Let the model see Freefall", isOn: $state.letModelSeeFreefall)
+                Toggle("Let the model see \(Brand.name)", isOn: $state.letModelSeeFreefall)
                 Text("Off: the buddy, pills and popover are hidden from screen capture.").font(T.callout).foregroundStyle(P.ink2)
                 Toggle("Hide password managers", isOn: $state.hidePasswordManagers)
                 Text("On: the visible part of 1Password, Bitwarden, KeePassXC, Dashlane, LastPass, Proton Pass, Keychain Access, Passwords and password prompt windows is black in every frame. Browser extension popups are not covered.")
@@ -437,7 +445,7 @@ struct SettingsView: View {
                 })) {
                     ForEach(BrainLaunch.Voice.languages, id: \.code) { Text($0.name).tag($0.code) }
                 }
-                Text("The language you speak. It goes to speech to text and tells the model how to read your request. Applies to the brain Freefall starts.")
+                Text("The language you speak. It goes to speech to text and tells the model how to read your request. Applies to the brain \(Brand.name) starts.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
             SpeechRecognitionSection(state: state)
@@ -494,19 +502,19 @@ struct SettingsView: View {
 
     var startupSection: some View {
         Section(header: FormHeader("Startup")) {
-            Toggle("Open Freefall at login", isOn: Binding(get: { launchAtLogin }, set: { on in
+            Toggle("Open \(Brand.name) at login", isOn: Binding(get: { launchAtLogin }, set: { on in
                 state.loginItem.set(on)
                 launchAtLogin = state.loginItem.isOn
                 launchNote = state.loginItem.note
             }))
             if let launchNote { Text(launchNote).font(T.callout).foregroundStyle(P.ink2) }
-            Toggle(isOn: $state.updateDaily) {
+            if Brand.hasOwnUpdates { Toggle(isOn: $state.updateDaily) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Check for updates once a day")
-                    Text("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: Freefall checks only when you pick Check for Updates in the menu-bar icon's right-click menu.")
+                    Text("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: \(Brand.name) checks only when you pick Check for Updates in the menu-bar icon's right-click menu.")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
-            }
+            } }
         }
         .onAppear {
             launchAtLogin = state.loginItem.isOn
@@ -548,7 +556,7 @@ struct SettingsView: View {
     /// only while that app is the one Freefall works in or the one in front.
     var appNotesSection: some View {
         Section(header: FormHeader("Notes for one app")) {
-            Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one Freefall works in or the one in front, never for other apps. They never turn confirmations off.")
+            Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one \(Brand.name) works in or the one in front, never for other apps. They never turn confirmations off.")
                 .font(T.callout).foregroundStyle(P.ink2)
             Text(Disclosure.appNotesLine(recipient: state.notesRecipient)).font(T.callout).foregroundStyle(P.ink2)
             if !appNotes.answer.enabled {
@@ -604,12 +612,15 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack(spacing: 12) {
-                    DropMark(size: 36)
+                    BrandMark(size: 36)
                     VStack(alignment: .leading) {
-                        Text("Freefall").font(T.title)
-                        Text("Version \(Freefall.version). Open source, model-agnostic.").font(T.callout).foregroundStyle(P.ink2)
+                        Text("\(Brand.name)").font(T.title)
+                        Text("Version \(Freefall.version). Works with any AI model.").font(T.callout).foregroundStyle(P.ink2)
                     }
                 }
+            }
+            Section(header: FormHeader("Credits")) {
+                Text("Built on Freefall, open source under the MIT License.").font(T.callout).foregroundStyle(P.ink2)
             }
             Section(header: FormHeader("Something not working?")) {
                 HStack {

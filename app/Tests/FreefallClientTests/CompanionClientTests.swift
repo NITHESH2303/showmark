@@ -181,7 +181,7 @@ final class FakeInputs: AudioInputListing {
         #expect(l.note == "Could not turn on launch at login.")
         fake.state = .unavailable
         fake.fail = false
-        #expect(LaunchAtLogin(service: fake).note?.contains("bundle") == true)
+        #expect(LaunchAtLogin(service: fake).note?.contains("not from Terminal") == true)
     }
 
     @Test func microphoneComesFromTheFakeList() {

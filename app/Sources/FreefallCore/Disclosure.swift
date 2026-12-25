@@ -232,12 +232,12 @@ public enum Disclosure {
         let searchNotice = company.map { " Web lookup sends short search phrases to \($0). Your screen is shared only with your model and its configured services. See the exact phrase in History." } ?? ""
         let when = onRequest ? "when you ask a question" : "while it is running"
         guard !recipients.isEmpty else {
-            let base = "Freefall reads your screen, your voice and the text of the app you are using on this Mac only, \(when)."
+            let base = "\(Brand.name) reads your screen, your voice and the text of the app you are using on this Mac only, \(when)."
             return base + (memoryOn ? " " + memoryLocal : "") + searchNotice
         }
         let base = voiceLocal
-            ? "Freefall sends your screen and the text of the app you are using to \(list(recipients)), \(when). Your voice stays on this Mac."
-            : "Freefall sends your screen, your voice and the text of the app you are using to \(list(recipients)), \(when)."
+            ? "\(Brand.name) sends your screen and the text of the app you are using to \(list(recipients)), \(when). Your voice stays on this Mac."
+            : "\(Brand.name) sends your screen, your voice and the text of the app you are using to \(list(recipients)), \(when)."
         return base + (memoryOn ? " " + memorySent : "") + searchNotice
     }
 
@@ -261,7 +261,7 @@ public enum Disclosure {
         guard let recipient else {
             return "Notes for one app stay on this Mac: the model you picked runs here."
         }
-        return "Notes for one app go to \(recipient) with requests while that app is the one Freefall works in or the one in front."
+        return "Notes for one app go to \(recipient) with requests while that app is the one \(Brand.name) works in or the one in front."
     }
 
     /// Memory (Settings > Privacy), when the model is remote.

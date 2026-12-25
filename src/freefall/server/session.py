@@ -222,6 +222,10 @@ def failure_message(result) -> str:
     elif result.status == "max_turns":
         unit = "turn" if result.turns == 1 else "turns"
         text = f"Stopped after {result.turns} {unit} without finishing"
+    elif result.status == "no_answer":
+        text = (
+            "I couldn't find an answer on this screen. Try asking about one part of it, or zoom in on it yourself first."
+        )
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
     elif result.status == "stuck" and (result.error or "").startswith(REFUSED_STUCK):
@@ -1225,6 +1229,25 @@ class Session:
         if self.turn_busy():
             raise ValueError("busy, stop the active task first")
 
+    def question_open(self):
+        """True while a Guide question is being answered: it never acts, so a
+        new question may replace it. Anything that can act keeps the turn."""
+        return (
+            self.mode == "guide"
+            and self.current is not None
+            and self.live is None
+            and not (self.stopping or self.acting)
+            and self.job is not None
+            and not self.job.done()
+        )
+
+    async def drop_question(self):
+        """End the open Guide question. Unlike `stop`, it keeps the recording
+        and transcription that may be carrying the new question."""
+        job = self.job
+        job.cancel()  # plan() marks its task stopped and frees the turn
+        await asyncio.gather(job, return_exceptions=True)
+
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
         from ..cli import _key_vendor
@@ -1237,13 +1260,19 @@ class Session:
     async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, region_frame=None):
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
-        remember them. Live delegation, MCP clients and model-added tasks are not."""
-        self.idle()
+        remember them. Live delegation, MCP clients and model-added tasks are not.
+        A question the user asks in Guide mode replaces an unfinished one."""
+        replaces = user and (mode or self.mode) == "guide" and self.question_open()
+        if not replaces:
+            self.idle()
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
         if region_frame is not None and (mode or self.mode) != "guide":
             raise ValueError("selected region questions need Guide mode")
+        if replaces:
+            await self.drop_question()
+            self.idle()  # another request may have taken the turn meanwhile
         routine = None
         if user and key is None and provider is None and region_frame is None:
             routine = routines.match(self.routines, text)

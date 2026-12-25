@@ -51,6 +51,10 @@ def test_model_error_reaches_the_user_history_and_log(monkeypatch, capsys):
     "result, message",
     [
         (RunResult("max_turns", turns=6), "Stopped after 6 turns without finishing"),
+        (
+            RunResult("no_answer", turns=3),
+            "I couldn't find an answer on this screen. Try asking about one part of it, or zoom in on it yourself first.",
+        ),
         (RunResult("timeout"), "Task exceeded its time limit"),
         (RunResult("max_turns", turns=1), "Stopped after 1 turn without finishing"),
         (

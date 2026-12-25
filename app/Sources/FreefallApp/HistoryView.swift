@@ -1,12 +1,14 @@
 import FreefallClient
+import FreefallCore
 import SwiftUI
 
-/// History: tasks by day, each action with its six clocks
-/// (See, Send, Think, Act, App, Check). 780 x 520.
+/// History: questions and tasks by day. A question shows its answer; the
+/// steps and their six clocks are under Details. 780 x 520.
 struct HistoryView: View {
     @ObservedObject var state: AppState
     @ViewState var selection: String?
     @ViewState var query = ""
+    @ViewState var showsDetails = false
 
     var filtered: [TaskRecord] {
         Self.filter(state.tasks, matching: query)
@@ -62,7 +64,7 @@ struct HistoryView: View {
 
     func row(_ t: TaskRecord) -> some View {
         HStack(spacing: 8) {
-            StepGlyph(status: t.state == "active" ? .active : t.landed ? .done : .failed)
+            TaskGlyph(task: t)
             VStack(alignment: .leading, spacing: 1) {
                 Text(t.title).font(T.body).lineLimit(1)
                 Text(t.started.formatted(date: .omitted, time: .shortened)).font(T.caption).foregroundStyle(P.ink3)
@@ -88,20 +90,39 @@ struct HistoryView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(P.surfaceSunken))
                 }
-                legend
-                VStack(spacing: 0) {
-                    ForEach(Array(t.steps.enumerated()), id: \.1.id) { i, s in
-                        actionRow(i + 1, s, scale: scale)
-                        if i < t.steps.count - 1 { Divider().overlay(P.hairline) }
-                    }
+                if let answer = Self.answer(of: t) {
+                    AnswerBody(answer).textSelection(.enabled)
+                } else if t.steps.isEmpty {
+                    Text(t.landed ? "No answer was saved for this one." : "Stopped before there was an answer.").font(T.body).foregroundStyle(P.ink2)
+                }
+                if !t.steps.isEmpty {
+                    DisclosureGroup(isExpanded: Binding(get: { showsDetails || Self.answer(of: t) == nil }, set: { showsDetails = $0 })) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            legend
+                            VStack(spacing: 0) {
+                                ForEach(Array(t.steps.enumerated()), id: \.1.id) { i, s in
+                                    actionRow(i + 1, s, scale: scale)
+                                    if i < t.steps.count - 1 { Divider().overlay(P.hairline) }
+                                }
+                            }
+                        }
+                        .padding(.top, 8)
+                    } label: { Text("Details and timing").font(T.label).foregroundStyle(P.ink2) }
                 }
                 HStack(spacing: 8) {
-                    Button("Replay in Dry-run") {
-                        state.mode = .dryRun
+                    let question = t.mode == InputMode.guide.rawValue
+                    Button(question ? "Ask again" : "Replay as a practice run") {
+                        state.mode = question ? .guide : .dryRun
                         state.ask(t.title, replay: true)  // never remembered: the title may be model text
                     }.buttonStyle(SecondaryButton())
                         // A typing request saved as its length: nothing to replay.
                         .disabled(t.titleIsRedacted)
+                    if let answer = Self.answer(of: t) {
+                        Button("Copy answer") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(AnswerBlock.plain(answer), forType: .string)
+                        }.buttonStyle(SecondaryButton())
+                    }
                     Button("Copy log") {
                         let log = t.steps.map { "\($0.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }.joined(separator: "\n")
                         NSPasteboard.general.clearContents()
@@ -115,11 +136,19 @@ struct HistoryView: View {
         .background(P.surface)
     }
 
+    /// The written answer of a question, from its own step.
+    static func answer(of t: TaskRecord) -> String? {
+        for s in t.steps.reversed() {
+            if case .draw(let d)? = CommandParser.parse(s.line)?.command, d.shape == .answer, let text = d.text, !text.isEmpty { return text }
+        }
+        return nil
+    }
+
     func meta(_ t: TaskRecord, waited: Double) -> String {
         let cal = Calendar.current
         let day = cal.isDateInToday(t.started) ? "Today" : cal.isDateInYesterday(t.started) ? "Yesterday"
             : t.started.formatted(.dateTime.day().month(.abbreviated))
-        var s = "\(day) \(t.started.formatted(date: .omitted, time: .shortened)) · \(t.mode.capitalized) · \(t.steps.count) actions · \(String(format: "%.1f s", t.duration))"
+        var s = "\(day) \(t.started.formatted(date: .omitted, time: .shortened)) · \(InputMode(rawValue: t.mode)?.title ?? t.mode.capitalized)\(t.mode == InputMode.guide.rawValue ? "" : " · \(t.steps.count) actions") · \(String(format: "%.1f s", t.duration))"
         if waited > 0 { s += String(format: ", %.1f s of it waiting for you", waited / 1000) }
         return s
     }

@@ -5,14 +5,16 @@ import SwiftUI
 typealias P = Theme.Palette
 typealias T = Theme.Typography
 
-/// The Drop as a brand mark.
-struct DropMark: View {
+/// The nib as a brand mark.
+struct BrandMark: View {
     var size: CGFloat = 16
     var body: some View {
-        DropShape().fill(Theme.Gradient.body(for: .idle))
-            .overlay(DropShape().stroke(.white.opacity(0.9), lineWidth: 1))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        ZStack {
+            NibShape().fill(Theme.Gradient.body(for: .idle))
+            NibSlit().fill(P.surface)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -30,55 +32,77 @@ struct Keycap: View {
     }
 }
 
-/// Dry-run | Background | Drive | Guide, styled like the mock (white selected segment on a sunken track).
-struct ModeSegments: View {
+/// What the app may do, as one quiet menu. Explaining is the everyday choice;
+/// the rest is a click away instead of always on show.
+struct ModeMenu: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(InputMode.allCases, id: \.self) { m in
-                let disabled = m == .drive && !driveAllowed
-                Button { if !disabled { mode = m } } label: {
-                    Text(m.title)
-                        .font(.system(size: 12, weight: mode == m ? .semibold : .regular))
-                        .foregroundStyle(disabled ? P.ink3 : P.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background {
-                            if mode == m {
-                                RoundedRectangle(cornerRadius: Theme.Radius.segment).fill(P.surface)
-                                    .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                            }
-                        }
-                        .contentShape(Rectangle())
+        Menu {
+            ForEach(InputMode.menuOrder, id: \.self) { m in
+                Button { mode = m } label: {
+                    Label(m.title, systemImage: mode == m ? "checkmark" : m.symbol)
+                    Text(m.note)
                 }
-                .buttonStyle(.plain)
-                .help(disabled ? "Turn on Allow Drive mode in Settings first" : m.note)
-                .accessibilityLabel(m.title)
-                .accessibilityAddTraits(mode == m ? .isSelected : [])
+                .disabled(m == .drive && !driveAllowed)
             }
+            if !driveAllowed { Text("Turn on \u{201C}\(InputMode.drive.title)\u{201D} in Settings > Safety first") }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: mode.symbol).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(P.canopy)
+                Text(mode.title).font(T.label).foregroundStyle(P.ink)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(P.ink3)
+            }
+            .padding(.horizontal, 9).frame(height: 24)
+            .background(Capsule().fill(P.surfaceSunken))
+            .contentShape(Capsule())
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9).fill(P.surfaceSunken))
-        .animation(Theme.Motion.snappy, value: mode)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(mode.note)
+        .accessibilityLabel("Mode: \(mode.title)")
+    }
+}
+
+/// A finished question or task at a glance. Stopping one is a choice, not a
+/// failure, so it is grey, not red.
+struct TaskGlyph: View {
+    let task: TaskRecord
+    var body: some View {
+        if task.state == "active" { StepGlyph(status: .active) } else if task.landed { StepGlyph(status: .done) } else {
+            Image(systemName: "minus").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.ink3)
+                .frame(width: 16, height: 16).background(Circle().fill(P.ink.opacity(0.07)))
+                .accessibilityLabel("Stopped")
+        }
     }
 }
 
 extension InputMode {
+    static let menuOrder: [InputMode] = [.guide, .background, .drive, .dryRun]
+    var symbol: String {
+        switch self {
+        case .dryRun: return "eye"
+        case .background: return "wand.and.rays"
+        case .drive: return "cursorarrow"
+        case .guide: return "pencil.tip"
+        }
+    }
     var title: String {
         switch self {
-        case .dryRun: return "Dry-run"
-        case .background: return "Background"
-        case .drive: return "Drive"
+        case .dryRun: return "Practice run"
+        case .background: return "Do it for me"
+        case .drive: return "Use my mouse"
         case .guide: return "Explain"
         }
     }
     var note: String {
         switch self {
-        case .dryRun: return "Shows what it would do. Nothing is clicked."
-        case .background: return "Acts in your apps while you keep working. Your pointer stays put."
+        case .dryRun: return "Shows what it would do. Clicks nothing."
+        case .background: return "Works in your apps while your own pointer stays free."
         case .drive: return "Uses your real mouse and keyboard. Move to take over."
-        case .guide: return "Explains what is on your screen and draws on it. Never clicks."
+        case .guide: return "Answers and draws on your screen. Never clicks."
         }
     }
 }

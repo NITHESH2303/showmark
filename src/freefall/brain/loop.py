@@ -505,7 +505,7 @@ def same_app(opened: str, front: str) -> bool:
 
 @dataclass
 class RunResult:
-    status: str  # done | asked | unverified | max_turns | timeout | stopped | stuck | error
+    status: str  # done | asked | unverified | no_answer | max_turns | timeout | stopped | stuck | error
     summary: str = ""
     turns: int = 0
     commands: int = 0
@@ -699,6 +699,11 @@ class Brain:
         self.last_point = None  # PointResult of the last `point` line
         self._inspected = False  # guide: this turn asked to inspect, so another turn follows
         self._showed = False  # guide: this turn had a line that was not refused
+        self._told = False  # guide: this turn showed an answer or a mark
+        self._searched = False  # guide: this turn asked for a web search
+        self._zoomed = False  # guide: an earlier turn of this run asked to inspect
+        self._pressed = False  # guide: this run was told to answer instead of zooming
+        self._answered_once = False  # guide: some turn of this run showed an answer or a mark
         self._refused_turn = False  # background: a global shortcut was refused, skip the rest of the turn
         # Mouse drawing this turn (commands.MAX_STROKES_PER_TURN, MAX_STROKE_POINTS):
         # strokes started, move points in the stroke held now, and whether a
@@ -1621,6 +1626,9 @@ class Brain:
         self._showed = True
         if cmd.verb in ("inspect", "search"):
             self._inspected = True
+            self._searched = self._searched or cmd.verb == "search"
+        elif cmd.verb in ("answer", "el_answer", "point_at", "el_point") or cmd.verb in draw.ALL_DRAW_VERBS:
+            self._told = True
         # Focus as planned when this line streamed in, not after the lines
         # planned since (a later click may already have moved it).
         focused = self._focus_at.pop(id(cmd), None)
@@ -2100,7 +2108,7 @@ class Brain:
 
     async def _turn(self, turn: int) -> tuple[int, bool]:
         """Run one planner turn. Returns (#commands, stopped_early)."""
-        frames = self.ring.latest(1 if self.cfg.guide else self.cfg.frames_per_turn)
+        frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
         self.draw_budget.new_turn()
         # The element table read for this frame (the client sends it just
@@ -2124,13 +2132,7 @@ class Brain:
                 and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq
             ):
                 t.feedback_t = request_t
-        if self.extra_images and self.cfg.guide:
-            crop = self.extra_images[-1]
-            self.feedback.append(
-                f"The attached image is a zoom: {crop.label}, in original screenshot pixels (left, top, right, bottom). "
-                "Use element ids or translate zoom positions back to the original screenshot for marks."
-            )
-        elif self.extra_images:
+        if self.extra_images:
             # The number of full screenshots is only known on this turn.
             zooms = ". ".join(
                 f"Image {i} shows {crop.label}" for i, crop in enumerate(self.extra_images, len(frames) + 1)
@@ -2167,7 +2169,7 @@ class Brain:
             **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}
         )
         self.feedback = []
-        images = self.extra_images[-1:] if self.cfg.guide and self.extra_images else list(frames) + self.extra_images
+        images = list(frames) + self.extra_images
         self.extra_images = []
         prompt = system_prompt(
             self.space,
@@ -2995,6 +2997,7 @@ class Brain:
         self.task = task
         self._search_count = 0
         self._search_sources.clear()
+        self._zoomed = self._pressed = self._answered_once = False
         start = self.clock.now()
         if self.tasks.active() is None:
             if self.note_task_id is None:
@@ -3048,6 +3051,7 @@ class Brain:
                 early = asyncio.create_task(self._early_done())
             self._turn_mutated = False
             self._inspected = self._showed = self._refused_turn = False
+            self._told = self._searched = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
             self._turn_verbs = set()
@@ -3138,7 +3142,12 @@ class Brain:
             if self.killswitch.stopped:  # also when a line stopped it after the stream ended
                 result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                 break
-            if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected):
+            # One zoom may refine an answer. After it, an answer is final: a
+            # model that keeps asking to zoom would use every turn and end
+            # as max_turns with the answer already on screen.
+            final = self._zoomed and self._told and not self._searched
+            self._answered_once = self._answered_once or self._told
+            if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected or final):
                 # Answered (or nothing more to look at): the user acts next.
                 # Nothing changed on screen, so there is nothing to verify.
                 # A turn whose lines were all refused gets another turn, with
@@ -3146,6 +3155,18 @@ class Brain:
                 result.status = "done"
                 result.summary = self._done_summary or " ".join(self.said[-2:]) or "answered"
                 break
+            if self.cfg.guide and self._inspected and not self._searched:
+                if self._pressed:
+                    break  # told to answer and zoomed again: more turns would only zoom
+                if self._zoomed:
+                    self._pressed = True
+                    can_search = self.search is not None and self._search_count < MAX_SEARCHES
+                    self.feedback.append(
+                        "You have zoomed in enough. Answer now from what you can see"
+                        + (", or search if the screen cannot tell you" if can_search else "")
+                        + "; do not inspect. If you cannot tell, say so."
+                    )
+                self._zoomed = True
             if self._done_summary is None and self._asked():
                 # The model needs the user (the prompt says: use say). Another
                 # turn would only ask again on the same screen; the user
@@ -3262,6 +3283,13 @@ class Brain:
                 self._log("takeover", turns=turn)
             self.interrupted.clear()
             self._interrupt_reasons.clear()
+        if self.cfg.guide and result.status == "max_turns":
+            # A question has no steps to finish: either something was shown,
+            # and that stands, or the user is told there is no answer.
+            if self._answered_once:
+                result.status, result.summary = "done", " ".join(self.said[-2:]) or "answered"
+            else:
+                result.status = "no_answer"
         result.turns = turn
         # Clocks still waiting for a screen change are not worth waiting for.
         for w in self._watchers:

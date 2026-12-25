@@ -220,7 +220,116 @@ def test_inspect_gets_another_turn_then_the_answer_ends_the_run():
     result = asyncio.run(brain.run("where do I search"))
     assert result.status == "done" and result.turns == 2
     assert rec.seen[-2:] == ['say "It is the field on the left."', "point 40 18"]  # no table: pixels stay
-    assert all(call["images"] == 1 for call in brain.provider.calls)
+    assert [call["images"] for call in brain.provider.calls] == [1, 2]  # the zoom joins the full screenshot
+
+
+def test_an_answer_after_a_zoom_ends_the_run_even_when_it_asks_to_zoom_again():
+    brain, rec = guide_brain(["inspect 0 0 64 48\n", 'answer "Use the search box."\npoint 40 18\ninspect 0 0 32 24\n'])
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "done" and result.turns == 2
+    assert rec.seen.count("point 40 18") == 1  # shown once, not again every turn
+
+
+def test_a_first_answer_may_still_be_refined_by_one_zoom():
+    brain, rec = guide_brain(['answer "Top left."\npoint 40 18\ninspect 0 0 64 48\n', "point 44 20\n"])
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "done" and result.turns == 2
+    assert rec.seen[-1] == "point 44 20"
+
+
+def test_a_second_zoom_without_an_answer_is_told_to_answer():
+    brain, _ = guide_brain(["inspect 0 0 64 48\n", "inspect 0 0 32 24\n", 'answer "Use the search box."\n'])
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "done" and result.turns == 3
+    prompts = [call["messages"][1].content for call in brain.provider.calls]
+    assert ["Answer now" in p for p in prompts] == [False, False, True]
+
+
+def test_endless_zooming_stops_and_says_there_is_no_answer():
+    brain, _ = guide_brain("inspect 0 0 64 48\n")  # the same line every turn
+    brain.cfg.max_turns = 6
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "no_answer" and result.turns == 3  # zoom, zoom, told to answer, stop
+
+
+def test_endless_zooming_after_an_answer_keeps_the_answer():
+    brain, rec = guide_brain(['answer "Top left."\npoint 40 18\ninspect 0 0 64 48\n'] + ["inspect 0 0 32 24\n"] * 5)
+    brain.cfg.max_turns = 6
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "done" and result.turns == 3
+    assert "point 40 18" in rec.seen
+
+
+def test_running_out_of_turns_without_an_answer_says_so():
+    brain, _ = guide_brain(["inspect 0 0 64 48\n", "inspect 0 0 32 24\n"])
+    brain.cfg.max_turns = 2
+    result = asyncio.run(brain.run("where do I search"))
+    assert result.status == "no_answer"
+
+
+def test_the_user_is_told_when_there_is_no_answer(monkeypatch):
+    planner = FakeProvider(script="inspect 0 0 64 48\n")
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+
+    async def run():
+        async with client(mode="guide") as (ws, session):
+            await send(ws, "input.text.append", text="where do I search?")
+            for _ in range(3):
+                cmd = (await until(ws, "computer.commands"))["cmds"][0]
+                await send(ws, "computer.command.results", results=[dict(cmd_id=cmd["cmd_id"], at=1, ok=True)])
+            error = await until(ws, "error")
+            assert error["code"] == "no_answer"
+            assert "couldn't find an answer" in error["message"]
+
+    asyncio.run(run())
+
+
+def test_a_second_zoom_is_offered_a_search_when_search_is_on():
+    brain, _ = guide_brain(["inspect 0 0 64 48\n", "inspect 0 0 32 24\n", 'answer "Use the search box."\n'])
+    brain.search = object()  # on, never called here
+    asyncio.run(brain.run("where do I search"))
+    assert "or search" in brain.provider.calls[2]["messages"][1].content
+
+
+class SlowFirst(FakeProvider):
+    """The first question never gets its answer; later ones are answered at once."""
+
+    async def stream(self, messages, **kwargs):
+        if not self.calls:
+            self.calls.append({"messages": messages, "images": 0})
+            await asyncio.Event().wait()
+        async for part in super().stream(messages, **kwargs):
+            yield part
+
+
+async def _ask_then_ask_again(monkeypatch, mode):
+    planner = SlowFirst(script='say "Use the red button."\n')
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+    async with client(mode=mode) as (ws, session):
+        await send(ws, "input.text.append", text="where do I reload?")
+        async with asyncio.timeout(2):
+            while not planner.calls:
+                await asyncio.sleep(0.01)
+        first = session.current
+        await send(ws, "input.text.append", text="where do I close this window?")
+        if mode != "guide":
+            error = await until(ws, "error")
+            assert "busy" in error["message"] and session.current == first and not session.job.done()
+            return
+        cmd = (await until(ws, "computer.commands"))["cmds"][0]
+        assert cmd["line"] == 'say "Use the red button."'
+        await send(ws, "computer.command.results", results=[dict(cmd_id=cmd["cmd_id"], at=1, ok=True)])
+        await until(ws, "task.updated", state="done")
+        assert first in session.stopped and session.current is None and not session.turn_busy()
+        assert "where do I close this window?" in planner.calls[1]["messages"][1].content
+
+
+def test_a_new_question_replaces_an_unfinished_one(monkeypatch):
+    asyncio.run(_ask_then_ask_again(monkeypatch, "guide"))
+
+
+def test_a_new_request_never_replaces_an_acting_task(monkeypatch):
+    asyncio.run(_ask_then_ask_again(monkeypatch, "background"))
 
 
 def test_only_whole_screen_guide_can_use_element_tables_without_a_target(monkeypatch):

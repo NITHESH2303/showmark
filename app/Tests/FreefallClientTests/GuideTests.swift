@@ -21,6 +21,18 @@ import Testing
 @testable import FreefallClient
 @testable import FreefallCore
 
+@Test func onlyExplainSendsLargerPictures() {
+    func edge(_ mode: InputMode) -> Int {
+        var cfg = SessionConfig()
+        cfg.mode = mode
+        return ClientSession(config: cfg).configCapture().maxEdge
+    }
+
+    #expect(edge(.guide) == CaptureOptions.explainMaxEdge)
+    #expect(edge(.background) == 1280)
+    #expect(edge(.drive) == 1280)
+}
+
 /// Records what it was asked to say; never makes a sound.
 final class FakeSpeech: SpeechEngine {
     let name = "fake"

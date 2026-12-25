@@ -72,7 +72,7 @@ public final class RegionSelectionModel: ObservableObject {
     public var onAsk: ((String, RegionCrop.Rendered) -> Void)?
     public var onCancel: (() -> Void)?
 
-    public init(capture: FrozenDisplayCapture, maxEdge: Int = 1280, jpegQuality: Double = 0.78) {
+    public init(capture: FrozenDisplayCapture, maxEdge: Int = CaptureOptions.explainMaxEdge, jpegQuality: Double = 0.78) {
         self.display = capture.display
         self.image = capture.image
         self.windows = capture.windows

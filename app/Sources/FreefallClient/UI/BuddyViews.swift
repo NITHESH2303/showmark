@@ -1,21 +1,40 @@
 import AppKit
+import FreefallCore
 import SwiftUI
 
-/// The Drop: a circle (r 9, centre 16,16 in a 28 pt box) with a tangent point
-/// at (3, 3), which is the hotspot.
-public struct DropShape: Shape {
+/// The mark: a pen nib in a 28 pt box, writing at (3, 3), which is the
+/// hotspot. It draws on the screen, so it looks like something that draws.
+public struct NibShape: Shape {
+    public init() {}
+    /// A point `along` the nib from its tip and `out` to one side.
+    static func at(_ along: CGFloat, _ out: CGFloat, in rect: CGRect) -> CGPoint {
+        let k = rect.width / 28, r = CGFloat(0.5).squareRoot()
+        return CGPoint(x: rect.minX + (3 + (along + out) * r) * k, y: rect.minY + (3 + (along - out) * r) * k)
+    }
+    public func path(in rect: CGRect) -> Path {
+        func p(_ s: CGFloat, _ w: CGFloat) -> CGPoint { Self.at(s, w, in: rect) }
+        var path = Path()
+        path.move(to: p(0, 0))
+        path.addCurve(to: p(16, 8.6), control1: p(6, 1.4), control2: p(12, 5.6))
+        path.addCurve(to: p(23.6, 5.4), control1: p(18.8, 10.6), control2: p(22, 8.4))
+        path.addCurve(to: p(23.6, -5.4), control1: p(25.4, 2), control2: p(25.4, -2))
+        path.addCurve(to: p(16, -8.6), control1: p(22, -8.4), control2: p(18.8, -10.6))
+        path.addCurve(to: p(0, 0), control1: p(12, -5.6), control2: p(6, -1.4))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The nib's slit and breather hole, cut out in white.
+public struct NibSlit: Shape {
     public init() {}
     public func path(in rect: CGRect) -> Path {
-        let k = rect.width / 28
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
-        var path = Path()
-        path.move(to: p(3, 3))
-        path.addLine(to: p(18.43, 7.34))
-        let c = p(16, 16)
-        let a0 = atan2(7.34 - 16, 18.43 - 16)
-        let a1 = atan2(18.43 - 16, 7.34 - 16)
-        path.addArc(center: c, radius: 9 * k, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
-        path.closeSubpath()
+        let k = rect.width / 28, a = NibShape.at(1.5, 0, in: rect), c = NibShape.at(14, 0, in: rect)
+        var line = Path()
+        line.move(to: a)
+        line.addLine(to: c)
+        var path = line.strokedPath(StrokeStyle(lineWidth: 1 * k, lineCap: .round))
+        path.addEllipse(in: CGRect(x: c.x - 1.9 * k, y: c.y - 1.9 * k, width: 3.8 * k, height: 3.8 * k))
         return path
     }
 }
@@ -96,17 +115,16 @@ public struct BuddyView: View {
                     .position(x: 16, y: 16)
             }
             // Two stacked fills so state colour crossfades instead of interpolating gradients.
-            DropShape().fill(Theme.Gradient.body(for: .idle)).opacity(state.usesCanopy ? 1 : 0)
-            DropShape().fill(Theme.Gradient.body(for: state)).opacity(state.usesCanopy ? 0 : 1)
+            NibShape().fill(Theme.Gradient.body(for: .idle)).opacity(state.usesCanopy ? 1 : 0)
+            NibShape().fill(Theme.Gradient.body(for: state)).opacity(state.usesCanopy ? 0 : 1)
             if state == .thinking {
-                ShimmerBand(time: time).frame(width: 28, height: 28).clipped().mask(DropShape())
+                ShimmerBand(time: time).frame(width: 28, height: 28).clipped().mask(NibShape())
             }
-            Ellipse().fill(.white.opacity(0.35)).frame(width: 9, height: 6)
-                .rotationEffect(.degrees(-45)).position(x: 12.5, y: 12.5)
+            if !state.hasGlyph { NibSlit().fill(.white.opacity(0.95)) }
             if Theme.Accessibility.increaseContrast {
-                DropShape().stroke(Theme.Palette.ink.opacity(0.6), lineWidth: 2.6)
+                NibShape().stroke(Theme.Palette.ink.opacity(0.6), lineWidth: 2.6)
             }
-            DropShape().stroke(.white.opacity(0.95), lineWidth: 1.6)
+            NibShape().stroke(.white.opacity(0.95), lineWidth: 1.6)
             BuddyGlyph(state: state)
         }
         .frame(width: 28, height: 28)
@@ -120,6 +138,8 @@ public struct BuddyView: View {
 }
 
 extension BuddyState {
+    /// These states show a symbol where the nib's slit would be.
+    var hasGlyph: Bool { [.paused, .waiting, .error, .done].contains(self) }
     var usesCanopy: Bool { !(self == .waiting || self == .paused || self == .error) }
 }
 
@@ -173,7 +193,7 @@ public struct LabelPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall, \(text)")
+        .accessibilityLabel("\(Brand.name), \(text)")
     }
 
     @ViewBuilder var labelText: some View {
@@ -241,7 +261,7 @@ public struct ConfirmPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall wants to \(summary.lowercased()) in \(secs) seconds")
+        .accessibilityLabel("\(Brand.name) wants to \(summary.lowercased()) in \(secs) seconds")
         .accessibilityAction(named: "Cancel", onCancel)
         .accessibilityAction(named: "Do it now") { onApprove(.accessibility) }
     }
