@@ -24,6 +24,8 @@ public struct ExecOutcome: Sendable {
     /// `point #N`: the element's frame now (global points), for the overlay.
     /// Local only, never sent.
     public var area: CGRect?
+    /// `open` of an app or link: the app that has it. Local only, never sent.
+    public var openedApp: URL?
 
     public init(ok: Bool, error: String? = nil, via: String, postedAt: Double? = nil, observed: [String: String] = [:],
                 planned: [OSEvent] = [], cursor: CGPoint? = nil)
@@ -427,6 +429,14 @@ public final class Executor {
                 : keysTo != nil && planned.allSatisfy({ Self.isKey($0) || $0.kind == .sleep }) ? "pid-events" : "hid-events"
             return ExecOutcome(ok: true, via: via, postedAt: t, planned: planned, cursor: cursor)
         case .background:
+            if confirmed, held.isEmpty, Self.isQuit(cmd) {
+                guard let pid = targetPID(at: nil), pid != ownPID else {
+                    return ExecOutcome(ok: false, error: "no_target_app", via: "none", planned: planned)
+                }
+                let t = clock.now()
+                let gone = performQuit(pid)
+                return ExecOutcome(ok: gone, error: gone ? nil : "quit_not_confirmed", via: "app-quit", postedAt: t, planned: planned)
+            }
             return background(cmd, planned: planned, planHeld: planHeld, cursor: cursor, selection: selection)
         }
     }
@@ -1361,7 +1371,13 @@ public final class Executor {
            let app = NSRunningApplication(processIdentifier: pid), app.bundleURL?.path == path {
             observed["opened_app"] = app.localizedName
         }
-        return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+        var out = ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+        switch target {
+        case .app(let path): out.openedApp = URL(fileURLWithPath: path)
+        case .link(let url, let browser): out.openedApp = browser ?? defaultHandler(url)
+        case .folder: out.openedApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
+        }
+        return out
     }
 
     // MARK: - copy X Y W H
@@ -1396,6 +1412,23 @@ public final class Executor {
     public var runningPID: (String) -> pid_t? = { path in
         let url = URL(fileURLWithPath: path).standardizedFileURL
         return NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url }?.processIdentifier
+    }
+
+    /// Shows an app that opened behind (`OpenOnly`). Replaceable in tests.
+    public var showOpened: (URL) -> Void = { app in
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        NSWorkspace.shared.openApplication(at: app, configuration: cfg)
+    }
+    /// Quits an app the user agreed to quit; true once it is gone. Replaceable in tests.
+    public var performQuit: (pid_t) -> Bool = Executor.politeQuit
+
+    /// The app a quit or close would act on, fixed from here on: the box
+    /// names it, so an app that comes in front meanwhile must not replace it.
+    func aim() -> pid_t? {
+        let pid = targetPID(at: nil)
+        if lastPID == nil { lastPID = pid }
+        return pid
     }
 
     /// The app a Background `open` launched that was not in the running list

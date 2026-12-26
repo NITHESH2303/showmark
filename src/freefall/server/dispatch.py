@@ -197,6 +197,9 @@ class WireGate(SafetyGate):
         # asks even with confirmations off.
         if verdict.force and verdict.reason != target:
             what += f" ({verdict.reason})"
+        action = None
+        if cmd.verb == "press" and not target and not self.held and getattr(s, "platform", None) in (None, "macos"):
+            action = CLOSE_ACTIONS.get(frozenset(cmd.args["keys"]))
         approved = await s.request(
             key,
             "confirm.request",
@@ -205,6 +208,7 @@ class WireGate(SafetyGate):
             cmd_id=s.cmd_id,
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
             countdown_s=60,
+            **({"action": action} if action else {}),
         )
         await s.label("Working")
         return approved is True
@@ -220,6 +224,10 @@ class WireGate(SafetyGate):
             reason=v.reason,
         )
         return await super().finalize(cmd, v)
+
+
+# What the Mac app's approval box says instead of the keys.
+CLOSE_ACTIONS = {frozenset({"cmd", "q"}): "quit", frozenset({"cmd", "w"}): "close"}
 
 
 class DryRunOnly(ValueError):

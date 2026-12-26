@@ -144,6 +144,10 @@ public final class ClientSession {
     }
     var capturer: ScreenCapturer?
     var tap: UserInputTap?
+    var openOnly = OpenOnly()
+    /// When the user last pressed a key (session clock).
+    var typedAt: Double?
+    var returnTap: ReturnTap?
     /// Replaced in tests, so no real input tap is needed.
     var makeTap: (SessionClock) -> UserInputTap = { UserInputTap(clock: $0) }
     var history: FrameHistory
@@ -310,6 +314,12 @@ public final class ClientSession {
             t.onEscape = { [weak self] in
                 DispatchQueue.main.async { self?.escapePressed() }
             }
+            t.onKey = { [weak self] at in
+                DispatchQueue.main.async {
+                    self?.typedAt = at
+                    self?.openOnly.typed()
+                }
+            }
             if !t.start() {
                 if config.mode == .drive {
                     events.disconnected("Drive requires Input Monitoring")
@@ -325,6 +335,7 @@ public final class ClientSession {
         overlay?.model.onStop = { [weak self] in self?.userStop() }
         overlay?.model.onLog = { [weak self] line in self?.events.log(line) }
         overlay?.model.onConfirm = { [weak self] id, ok in
+            self?.returnTap = nil
             self?.send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: ok))
         }
         overlay?.drawing.store.onEvent = { [weak self] e in
@@ -340,6 +351,7 @@ public final class ClientSession {
         connection.onEvent = nil
         connection.onOpen = nil
         connection.onClose = nil
+        returnTap = nil
         halt(nack: nil)
         (appObservers + screenObservers).forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         appObservers.removeAll()
@@ -1155,6 +1167,12 @@ public final class ClientSession {
         case EventType.taskUpdated:
             if let t = try? env.payload(TaskUpdated.self) {
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
+                if config.mode == .background, t.startedByUser {
+                    if t.state == "active" { openOnly.begin(t.task_id) }
+                    if t.state == "done" || t.state == "stopped", let app = openOnly.end(t.task_id), !stopped, !takeoverPending {
+                        executor.showOpened(app)
+                    }
+                }
                 events.task(t)
             }
         case EventType.searchStarted:
@@ -1239,7 +1257,20 @@ public final class ClientSession {
     }
 
     func confirm(_ r: ConfirmRequest) {
-        if let o = overlay {
+        if let action = r.action, overlay != nil {
+            let ticket = generation
+            let behind = config.mode == .background
+            work.async { [weak self] in
+                guard let self else { return }
+                let pid = behind ? self.executor.aim() : Apps.frontmost?.processIdentifier
+                let app = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }
+                DispatchQueue.main.async {
+                    guard self.generation == ticket, !self.stopped else { return }
+                    self.askToQuit(r, question: Self.question(action: action, app: app) ?? r.summary,
+                                   button: action == "quit" ? "Quit" : "Close")
+                }
+            }
+        } else if let o = overlay {
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
                                    countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
         } else {
@@ -1247,6 +1278,21 @@ public final class ClientSession {
             events.log("confirmation \(ok ? "approved" : "denied") by --confirm policy")
             send(EventType.confirmReply, ConfirmReply(confirmID: r.confirm_id, approved: ok))
         }
+    }
+
+    func askToQuit(_ r: ConfirmRequest, question: String, button: String) {
+        guard let model = overlay?.model else { return }
+        model.requestConfirm(id: r.confirm_id, summary: question,
+                             countdown: Self.confirmWait(requested: r.countdown_s, limit: Self.quitWait), button: button)
+        guard tap != nil else { return }  // no key access: the button still works
+        let keys = ReturnTap(clock: clock, typedAt: typedAt) { [weak model] in
+            guard let model, model.confirm?.id == r.confirm_id else { return false }
+            DispatchQueue.main.async { model.answerConfirm(true, source: .key) }
+            return true
+        }
+        guard keys.start() else { return }
+        returnTap = keys
+        model.confirm?.takesReturn = true
     }
 
     func ink(_ i: InkDraw) {
@@ -1567,6 +1613,7 @@ public final class ClientSession {
         inFlight = nil
         busy = !queue.isEmpty
         lastRanCmd = cmd.cmd_id
+        if let command = CommandParser.parse(cmd.line)?.command { openOnly.ran(command, openedApp: out.ok ? out.openedApp : nil) }
         send(EventType.commandResults, CommandResults(results: [commandResult(cmd, out)]))
         // The local note may name another app: log and show it, never send it.
         // While the model may see Freefall the pill can land in a frame, so

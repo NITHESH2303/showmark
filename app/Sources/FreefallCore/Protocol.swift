@@ -631,7 +631,10 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
     public var cmd_id: String?
     public var summary: String
     public var countdown_s: Double
-    public init(confirmID: String, cmdID: String?, summary: String, countdown: Double) {
+    /// "quit" or "close": what the line does, so the box can ask in plain words.
+    public var action: String?
+    public init(confirmID: String, cmdID: String?, summary: String, countdown: Double, action: String? = nil) {
+        self.action = action
         self.confirm_id = confirmID
         self.cmd_id = cmdID
         self.summary = summary

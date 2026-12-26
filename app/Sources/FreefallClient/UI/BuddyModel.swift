@@ -65,6 +65,9 @@ public final class BuddyModel: ObservableObject {
         public var start: Double
         public var pausedFor: Double = 0
         public var hoverStart: Double?
+        /// The yes button's word, and whether Return presses it.
+        public var button = "Now"
+        public var takesReturn = false
         public func remaining(at time: Double) -> Double {
             let paused = pausedFor + (hoverStart.map { time - $0 } ?? 0)
             return max(0, total - (time - start - paused))
@@ -217,10 +220,10 @@ public final class BuddyModel: ObservableObject {
         return injected
     }
 
-    public func requestConfirm(id: String, summary: String, countdown: Double) {
-        confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
+    public func requestConfirm(id: String, summary: String, countdown: Double, button: String = "Now") {
+        confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock(), button: button)
         set(state: .waiting, text: "Waiting for you")
-        Announcer.shared.announce("\(Brand.name) wants to \(summary.lowercased()) in \(Int(countdown)) seconds", high: true)
+        Announcer.shared.announce("\(Brand.name) asks: \(summary). Choose \(button) within \(Int(countdown)) seconds, or it is not done", high: true)
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the
