@@ -11,6 +11,9 @@
                                -> press cmd+f | cmd+[ | cmd+] | cmd+r | cmd+t | cmd+z
                                   (ctrl+f, alt+left, alt+right, ctrl+r, ctrl+t, ctrl+z off macOS)
                                   all but undo only in a known browser (is_browser)
+    quit | exit | close <app>  -> open "<app>" (so keys go to it), then press cmd+q, which asks.
+                                  Mac only, and only an app that is running; "quick <app>" too:
+                                  dictation often hears "quit" as "quick"
     press <key chord>          -> press <chord>
     click | double click | right click   -> at the pointer
     type <text>                -> type "<text>"
@@ -29,8 +32,11 @@ needed for a match.
 from __future__ import annotations
 
 import math
+import os
 import re
+import subprocess
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .act.keys import parse_combo
@@ -121,6 +127,7 @@ _BROWSER_NAMES = frozenset(
         "comet",
         "thorium",
         "yandex",
+        "ulaa",
         "whale",
         "naver whale",
         "epiphany",
@@ -161,13 +168,37 @@ _REPEAT = re.compile(
 )
 
 
+_QUIT = re.compile(r"^(quit|exit|close|quick)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application))?$", re.I)
+_APP_PROCESS = re.compile(r"^(?:(?!\.app/).)*/([^/]+)\.app/Contents/MacOS/[^/]+$")
+_APP_FOLDERS = ("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities")
+
+
+def running_apps(paths: str) -> dict[str, str]:
+    """App names by lowercase name, from the process paths `ps` prints (helpers inside an app left out)."""
+    found = (_APP_PROCESS.match(line.strip()) for line in paths.splitlines())
+    return {m[1].lower(): m[1] for m in found if m}
+
+
+def running_app(name: str) -> str | None:
+    """The running Mac app called `name`, as macOS spells it."""
+    try:
+        out = subprocess.run(["/bin/ps", "-axo", "comm="], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return running_apps(out).get(name.lower())
+
+
+def installed_app(name: str) -> bool:
+    return any(os.path.isdir(f"{folder}/{name}.app") for folder in (*_APP_FOLDERS, os.path.expanduser("~/Applications")))
+
+
 class InstantError(ValueError):
     """A matched command that cannot run here; the message is for the user."""
 
 
 @dataclass(frozen=True)
 class Intent:
-    kind: str  # open | scroll | press | click | type | repeat
+    kind: str  # open | quit (count 0: not running) | scroll | press | click | type | repeat
     text: str = ""  # open: the name; type: the text
     keys: tuple[str, ...] = ()
     dx: int = 0
@@ -194,6 +225,8 @@ def match(
     now: float | None = None,
     platform: str | None = None,
     app: str | None = None,
+    running: Callable[[str], str | None] | None = None,
+    installed: Callable[[str], bool] | None = None,
 ) -> Intent | None:
     """The instant command `text` asks for, or None (send it to the model).
 
@@ -290,6 +323,17 @@ def match(
         ):
             return None
         return Intent("open", text=name)
+
+    m = _QUIT.match(s)
+    if m and resolve_platform(platform) == "macos":
+        name = m.group(2).strip()
+        if len(name) > MAX_OPEN_CHARS or not _OPEN_NAME.match(name) or "/" in name or _TASKY.search(name):
+            return None
+        if found := (running or running_app)(name):
+            return Intent("quit", text=found)
+        if verb in ("quit", "exit") and (installed or installed_app)(name):
+            return Intent("quit", text=name, count=0)
+        return None
 
     m = _SCROLL.match(low)
     if m:
@@ -393,6 +437,10 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         return [f"scroll {x} {y} {intent.dx} {dy}"]
     if k == "repeat":
         return [f"scroll {x} {y} {_scaled(intent.dx, intent.scale)} {_scaled(intent.dy, intent.scale)}"]
+    if k == "quit":
+        if not intent.count:
+            raise InstantError(f"{intent.text} is not open.")
+        return ["open " + quote(intent.text), "press cmd+q"]
     if k == "press":
         return ["press " + "+".join(intent.keys)]
     if k == "type":

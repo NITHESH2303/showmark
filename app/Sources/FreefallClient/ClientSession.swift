@@ -292,6 +292,7 @@ public final class ClientSession {
     // MARK: - Lifecycle
 
     public func start() {
+        _ = UserApp.shared  // from now on it knows which app the user was in
         KeyboardLayout.shared.warmUp()
         connection.onOpen = { [weak self] in self?.opened() }
         connection.onEvent = { [weak self] in self?.handle($0) }
@@ -1168,7 +1169,10 @@ public final class ClientSession {
             if let t = try? env.payload(TaskUpdated.self) {
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
                 if config.mode == .background, t.startedByUser {
-                    if t.state == "active" { openOnly.begin(t.task_id) }
+                    if t.state == "active", openOnly.begin(t.task_id) {
+                        let front = UserApp.shared.pid(front: executor.frontmostPID())
+                        work.async { [executor] in executor.startRequest(front: front) }
+                    }
                     if t.state == "done" || t.state == "stopped", let app = openOnly.end(t.task_id), !stopped, !takeoverPending {
                         executor.showOpened(app)
                     }

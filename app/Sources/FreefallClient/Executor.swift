@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 import FreefallCore
+import UniformTypeIdentifiers
 
 /// What happened when one command ran.
 public struct ExecOutcome: Sendable {
@@ -1313,6 +1314,8 @@ public final class Executor {
                         return fail("off_target_app")
                     }
                     browser = app
+                } else if mode == .background, url.scheme?.lowercased() != "mailto" {
+                    browser = frontBrowser()
                 }
                 target = .link(url: url, browser: browser)
             } else {
@@ -1422,6 +1425,24 @@ public final class Executor {
     }
     /// Quits an app the user agreed to quit; true once it is gone. Replaceable in tests.
     public var performQuit: (pid_t) -> Bool = Executor.politeQuit
+
+    /// A new request is about the app the user is looking at, not the one the
+    /// last request used. Our own window in front says nothing about that.
+    func startRequest(front: pid_t? = nil) {
+        guard held.isEmpty, let pid = front ?? frontmostPID(), pid != ownPID else { return }
+        lastPID = pid
+        launchingPath = nil
+    }
+
+    /// The web browser in front, so a link opens where the user is looking
+    /// and not in another browser. Replaceable in tests.
+    public var frontBrowser: () -> URL? = {
+        guard let app = UserApp.shared.pid(front: Apps.frontmost?.processIdentifier)
+            .flatMap({ NSRunningApplication(processIdentifier: $0)?.bundleURL }), let web = URL(string: "https://example.com") else { return nil }
+        // Some other apps take https links too; a browser also shows html files.
+        let ws = NSWorkspace.shared
+        return ws.urlsForApplications(toOpen: web).contains(app) && ws.urlsForApplications(toOpen: UTType.html).contains(app) ? app : nil
+    }
 
     /// The app a quit or close would act on, fixed from here on: the box
     /// names it, so an app that comes in front meanwhile must not replace it.

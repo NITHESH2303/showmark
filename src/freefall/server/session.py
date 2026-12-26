@@ -2024,7 +2024,14 @@ class Session:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
                 lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
                 await self.publish_tasks()
-                await b.raw(lines, untasked=False)
+                if intent.kind == "quit":
+                    # One at a time: the approval box names the app keys go to.
+                    for line in lines:
+                        await b.raw([line], untasked=False)
+                        if any(m.extra.get("error") or m.extra.get("verdict") == "deny" for m in b.timings):
+                            break
+                else:
+                    await b.raw(lines, untasked=False)
                 failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
                 ran = not failed and len(b.timings) >= len(lines)
                 # A scroll the client accepted can still move nothing (the

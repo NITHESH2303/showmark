@@ -19,6 +19,7 @@ import Testing
             default: return nil
             }
         }
+        e.frontBrowser = { nil }
         e.performOpen = { t, activate in
             opens.calls.append((t, activate))
             return nil

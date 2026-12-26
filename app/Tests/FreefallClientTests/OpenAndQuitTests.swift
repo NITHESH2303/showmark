@@ -112,6 +112,71 @@ import Testing
         #expect(ClientSession.question(action: nil, app: "Mail") == nil)
     }
 
+    // MARK: which app a new request is about
+
+    /// "Open Calculator", then "new tab" while looking at the browser: the
+    /// keys went to Calculator, the last app used.
+    @Test func aNewRequestStartsWithTheAppInFront() {
+        let e = executor()
+        _ = e.execute(.open(target: "Calculator"), mapping: nil)
+        #expect(e.targetPID(at: nil) == 4242)
+        e.frontmostPID = { 777 }
+        e.startRequest()
+        #expect(e.targetPID(at: nil) == 777)
+        // Our own window in front says nothing about where the user was.
+        e.frontmostPID = { getpid() }
+        e.startRequest()
+        #expect(e.targetPID(at: nil) == 777)
+    }
+
+    @Test func theSessionAimsOncePerRequest() {
+        var cfg = SessionConfig()
+        cfg.mode = .background
+        cfg.captureEnabled = false
+        let s = ClientSession(config: cfg)
+        var front: pid_t = 777
+        s.executor.frontmostPID = { front }
+        func active(_ id: String) {
+            s.handle(Envelope(type: EventType.taskUpdated, ts: 0,
+                              data: ["task_id": .string(id), "state": "active", "title": "x", "origin": "user"]))
+            s.work.sync {}
+        }
+        active("t1")
+        front = 888  // the user moves on while the task runs
+        active("t1")
+        #expect(s.executor.targetPID(at: nil) == 777)
+        active("t2")
+        #expect(s.executor.targetPID(at: nil) == 888)
+    }
+
+    /// Typing a request in our own box puts us in front: the request is
+    /// still about the app the user came from.
+    @Test func ourOwnBoxInFrontMeansTheAppBeforeIt() {
+        let u = UserApp(own: 1, alive: { $0 != 666 })
+        u.activated(777)
+        u.activated(1)
+        #expect(u.pid(front: 1) == 777)
+        #expect(u.pid(front: 888) == 888)
+        u.activated(666)
+        u.activated(1)
+        #expect(u.pid(front: 1) == nil, "it has quit")
+    }
+
+    @Test func aLinkOpensInTheBrowserInFront() {
+        let edge = URL(fileURLWithPath: "/Applications/Microsoft Edge.app")
+        for front in [edge, nil] {
+            let e = executor()
+            var opened: [OpenTarget] = []
+            e.performOpen = { t, _ in opened.append(t); return nil }
+            e.frontBrowser = { front }
+            let out = e.execute(.open(target: "https://excalidraw.com"), mapping: nil)
+            #expect(out.ok && opened == [.link(url: URL(string: "https://excalidraw.com")!, browser: front)])
+            opened = []
+            _ = e.execute(.open(target: "mailto:a@example.com"), mapping: nil)
+            #expect(opened == [.link(url: URL(string: "mailto:a@example.com")!, browser: nil)])
+        }
+    }
+
     // MARK: Return
 
     func key(_ code: UInt16, at t: Double, ours: Bool = false) -> ObservedInput {

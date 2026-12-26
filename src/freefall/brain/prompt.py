@@ -141,10 +141,18 @@ OPEN_COMMAND_LINE = (
 # pointer. Said every turn, because a model's habit is Spotlight first.
 BACKGROUND_HINT = (
     "Mode: background. You act inside app windows while the user keeps their own pointer and keyboard focus. "
-    "Keys go to the app you last opened or clicked in, so system-wide shortcuts (Spotlight, the app switcher, "
+    "At the start of a request keys go to the app in front; after that, to the app you last opened or clicked in. "
+    "If the request is about another app, open that app first. So system-wide shortcuts (Spotlight, the app switcher, "
     'Mission Control) do nothing: open an app with open "Name", and click inside a window before typing or '
     "pressing keys there. An app you open stays behind the window in front in this mode (it never comes to "
-    "the front), and keys go to it all the same: never open it again to bring it forward."
+    "the front), and keys go to it all the same: never open it again to bring it forward.\n"
+    'To visit a website or search the web, open its address: open "https://excalidraw.com" or '
+    'open "https://www.google.com/search?q=red+shoes" (it opens in a new tab). Do not type into the address bar.\n'
+    "When asked to read, summarize or search a whole page, one screen is not the page: scroll down about a screen at a "
+    "time, keep what matters with note, and answer when the page stops moving or after 8 screens. If you did not reach "
+    "the end, say so.\n"
+    "Requests are often dictated, so a word can be misheard. When one makes no sense, take the likely word that sounds "
+    'like it ("excalate rock" is Excalidraw) and name what you chose in your answer or done line. If you cannot tell, ask.'
 )
 
 GRID_NOTE = "coordinates are on a 0-1000 grid over the attached screenshot: 0 0 is top-left, 1000 1000 bottom-right"

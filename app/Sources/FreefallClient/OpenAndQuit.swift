@@ -12,11 +12,14 @@ struct OpenOnly {
     private var opened: URL?
     private var more = false
 
-    mutating func begin(_ id: String) {
-        guard id != task else { return }  // the brain repeats "active"
+    /// True when this is a new task: the brain repeats "active".
+    @discardableResult
+    mutating func begin(_ id: String) -> Bool {
+        guard id != task else { return false }
         task = id
         opened = nil
         more = false
+        return true
     }
 
     mutating func ran(_ command: Command, openedApp: URL?) {
@@ -37,6 +40,43 @@ struct OpenOnly {
         guard id == task else { return nil }
         defer { task = nil; opened = nil; more = false }
         return more ? nil : opened
+    }
+}
+
+/// The app the user is in: the one in front, or, while our own box is in
+/// front, the one they came from.
+final class UserApp {
+    static let shared: UserApp = {
+        let u = UserApp()
+        if let front = Apps.frontmost?.processIdentifier { u.activated(front) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+            if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { u.activated(app.processIdentifier) }
+        }
+        return u
+    }()
+
+    private let own: pid_t
+    private let alive: (pid_t) -> Bool
+    private let lock = NSLock()
+    private var last: pid_t?
+
+    init(own: pid_t = getpid(), alive: @escaping (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.isTerminated == false }) {
+        self.own = own
+        self.alive = alive
+    }
+
+    func activated(_ pid: pid_t) {
+        guard pid != own else { return }
+        lock.lock()
+        last = pid
+        lock.unlock()
+    }
+
+    func pid(front: pid_t?) -> pid_t? {
+        if let front, front != own { return front }
+        lock.lock()
+        defer { lock.unlock() }
+        return last.flatMap { alive($0) ? $0 : nil }
     }
 }
 
