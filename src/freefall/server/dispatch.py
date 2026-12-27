@@ -26,6 +26,7 @@ from ..commands import (
     parse_line,
 )
 from ..elements import _clean_text
+from .. import instant
 from ..instant import is_other_browser
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
@@ -448,8 +449,9 @@ OPEN_KINDS = frozenset({"app", "folder", "url", "draft"})
 RECOVERY_HINTS = {
     "no_target_app": 'no app is receiving input yet. Write open "App name" for the app you need, or click '
     "inside one of its windows first; system-wide shortcuts such as Spotlight do not work here.",
-    "open_not_found": "no app or folder has that name on this computer. Use the exact app name, or do the job "
-    "in an app that is already open.",
+    "open_not_found": "no app or folder has that name on this computer. The name may be misheard. Do not search the web "
+    "for an app's name. If the user meant a website you know, open its address; otherwise ask with say which app "
+    "they mean.",
     "other_browser": "the user is already using a browser and did not name another one, so it was not opened. "
     'Open the web address directly (open "https://...") and it opens in their browser.',
     "off_target_app": "this session is limited to one app, so another app or a folder cannot be opened. Do the "
@@ -492,6 +494,16 @@ def recoverable(error, mode):
         return None
     code = next((code for text, code in WINDOWS_REFUSALS.items() if error.startswith(text)), error.split(":")[0])
     return RECOVERY_HINTS.get(code.strip())
+
+
+def similar_apps_hint(cmd, platform):
+    """After `open "Wap Tunnel"` found nothing: the apps here that sound like it.
+    Only those names go to the model, never the whole list."""
+    near = instant.similar_apps(cmd.args.get("text", ""), instant.installed_apps()) if platform == "macos" else []
+    if not near:
+        return ""
+    names = ", ".join(f'"{n}"' for n in near)
+    return f" Apps here with a similar name: {names}. If one fits the request, open that one and go on."
 
 
 def in_parts(cmd):
@@ -782,6 +794,8 @@ class SessionBrain(Brain):
                 # The client refused the line and posted nothing: tell the
                 # planner why and let it try another way on the next turn.
                 self._recoveries += 1
+                if cmd.verb == "open" and error.split(":")[0] == "open_not_found":
+                    hint += similar_apps_hint(cmd, s.platform)
                 self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
             elif self._repeat_blocked and (why or hint):
                 # The repeat guard already skipped a line of this turn, a third

@@ -2138,6 +2138,8 @@ class Session:
                 )
                 code = why.split(":")[0]
                 hint = self.open_not_found_hint(intent) if code == "open_not_found" else None
+                if hint and self.platform == "macos" and (near := instant.similar_apps(intent.text, instant.installed_apps())):
+                    hint = f"no app or folder is named “{intent.text}”. Did you mean {' or '.join(near[:2])}?"
                 why = hint or self.INSTANT_ERRORS.get(code, why)
                 await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
             else:

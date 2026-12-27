@@ -38,6 +38,7 @@ import subprocess
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from .act.keys import parse_combo
 from .platforms import resolve_platform
@@ -205,6 +206,49 @@ def installed_app(name: str) -> bool:
     return any(os.path.isdir(f"{folder}/{name}.app") for folder in (*_APP_FOLDERS, os.path.expanduser("~/Applications")))
 
 
+def installed_apps() -> list[str]:
+    """The names of the apps in this Mac's app folders ([] elsewhere)."""
+    names = set()
+    for folder in (*_APP_FOLDERS, "/System/Cryptexes/App/System/Applications", os.path.expanduser("~/Applications")):
+        try:
+            names.update(e[:-4] for e in os.listdir(folder) if e.endswith(".app"))
+        except OSError:
+            continue
+    return sorted(names)
+
+
+# Words said after an app's name to say what it is: "Warp terminal".
+_KIND_OF_APP = re.compile(r"\s+(terminal|browser|editor|player|messenger|desktop)$", re.I)
+SIMILAR = 0.66  # difflib ratio of two words: "wap" and "Warp" 0.86, "ones" and "Notes" 0.67
+
+
+def similar_apps(name: str, apps: list[str], limit: int = 4) -> list[str]:
+    """The apps whose name, or one word of it, sounds like a word of `name`, closest first."""
+
+    def words(text):
+        return [w for w in re.findall(r"\w+", text.lower()) if len(w) > 2 and w not in ("the", "app")]
+
+    said = words(name)
+    scored = []
+    for app in apps:
+        near = [SequenceMatcher(None, a, b).ratio() for a in said for b in words(app)]
+        if near and max(near) >= SIMILAR:
+            scored.append((-max(near), app))
+    return [app for _, app in sorted(scored)[:limit]]
+
+
+def app_without_kind(name: str, apps: list[str]) -> str:
+    """"Warp terminal" is the app "Warp": the app meant when `name` ends in a
+    word for the kind of app and one app alone sounds like the rest."""
+    bare = _KIND_OF_APP.sub("", name)
+    if bare == name or name.lower() in {a.lower() for a in apps}:
+        return name
+    near = similar_apps(bare, apps)
+    exact = [a for a in near if set(bare.lower().split()) <= set(a.lower().split())]
+    found = exact or near
+    return found[0] if len(found) == 1 else name
+
+
 class InstantError(ValueError):
     """A matched command that cannot run here; the message is for the user."""
 
@@ -240,6 +284,7 @@ def match(
     app: str | None = None,
     running: Callable[[str], str | None] | None = None,
     installed: Callable[[str], bool] | None = None,
+    apps: Callable[[], list[str]] | None = None,
 ) -> Intent | None:
     """The instant command `text` asks for, or None (send it to the model).
 
@@ -335,6 +380,8 @@ def match(
             or name.lower() in {"tab", "window", "it", "this", "that", "up", "a new tab", "new tab"}
         ):
             return None
+        if platform == "macos" and _KIND_OF_APP.search(name):
+            name = app_without_kind(name, (apps or installed_apps)())
         return Intent("open", text=name)
 
     m = _QUIT.match(s)

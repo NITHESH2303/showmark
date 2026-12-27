@@ -132,3 +132,55 @@ def test_a_request_stays_in_the_browser_in_front(monkeypatch):
     asyncio.run(run())
     assert 'open "Safari"' not in lines and 'open "https://docs.google.com"' in lines
     assert "already using" in seen[1][1]
+
+
+# From real use: "open Warp terminal" was heard as "Wap Tunnel", no app had that
+# name, and the model searched the web for it. The app is called "Warp".
+APPS = ["Warp", "Notes", "Google Chrome", "Calculator", "Motrix", "TextEdit", "Phone"]
+
+
+@pytest.mark.parametrize("heard", ["Wap Tunnel", "wrap terminal", "Warp terminal", "warp"])
+def test_similar_apps_finds_a_misheard_name(heard):
+    assert instant.similar_apps(heard, APPS)[0] == "Warp"
+
+
+def test_similar_apps_names_only_close_ones():
+    assert "Notes" in instant.similar_apps("ones", APPS)
+    assert instant.similar_apps("Excalidraw", APPS) == []
+    assert instant.similar_apps("the", APPS) == [] and instant.similar_apps("", APPS) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "opens"),
+    [
+        ("open Warp terminal", "Warp"),
+        ("Open wrap terminal.", "Warp"),
+        ("open chrome browser", "Google Chrome"),
+        ("open Wap Tunnel", "Wap Tunnel"),  # not sure enough to choose for the user
+        ("open terminal", "terminal"),
+        ("open Notes", "Notes"),
+        ("open Nonexistent", "Nonexistent"),
+    ],
+)
+def test_open_drops_the_word_that_says_what_the_app_is(text, opens):
+    assert instant.match(text, platform="macos", app="Notes", apps=lambda: APPS).text == opens
+
+
+def test_an_app_that_was_not_found_is_never_searched_for_on_the_web(monkeypatch):
+    as_brain_host(monkeypatch, "macos")
+    monkeypatch.setattr("freefall.instant.installed_apps", lambda: APPS)
+    seen = []
+    planner(monkeypatch, [['open "Wap Tunnel"'], ['open "Warp"', 'done "opened Warp"']], seen)
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="open Wap Tunnel and look for any peers")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            await send(ws, "computer.command.results", results=[dict(cmd_id=c["cmd_id"], at=1, ok=False, error="open_not_found")])
+            assert (await until(ws, "computer.commands"))["cmds"][0]["line"] == 'open "Warp"'
+
+    asyncio.run(run())
+    told = seen[1][1]
+    assert '"Warp"' in told and "misheard" in told and "Do not search the web" in told
+    assert "Motrix" not in told  # only similar names leave the Mac
