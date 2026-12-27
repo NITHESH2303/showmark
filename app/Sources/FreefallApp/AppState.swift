@@ -1220,7 +1220,7 @@ final class AppState: ObservableObject {
             // The overlay shows the short line (ClientSession); when that
             // line could not say it all, the card has the whole reason.
             let n = CompanionNotice.error(code: e.code, message: e.message)
-            if n.full != n.short { self?.showProblem(n.full) }
+            if self?.keepResult(e, note: n.short) != true, n.full != n.short { self?.showProblem(n.full) }
             if e.code == "missing_key" { self?.backToExplain() }  // refused before any task began
         }
         s.events.clock = { [weak self] c in self?.clock(c) }
@@ -1291,6 +1291,30 @@ final class AppState: ObservableObject {
         if openDoItTasks.isEmpty { backToExplain() }
     }
 
+    /// The running task ended with an error, but had already told the user
+    /// something: that stays on show, and what went wrong is a note under it.
+    /// Its closing line counts only when nothing spoke against it.
+    private func keepResult(_ e: ErrorEvent, note: String) -> Bool {
+        guard ["unverified", "max_turns", "timeout", "stuck"].contains(e.code), let task = current else { return false }
+        if let drawn = HistoryView.answer(of: task) {
+            showAnswer(drawn)
+        } else if CompanionNotice.couldNotTell(code: e.code, message: e.message), let closing = HistoryView.closingLine(of: task) {
+            showClosing(closing)
+        } else {
+            return false
+        }
+        lastDrawnAnswer = task.run
+        answerNote = note
+        return true
+    }
+
+    /// A closing line was never on screen, unlike an answer card: the
+    /// companion says it too.
+    private func showClosing(_ text: String) {
+        overlay.model.say(text)
+        showAnswer(text)
+    }
+
     /// Pairs the answer on show with the question it answered.
     private func pairAnswer(_ t: TaskUpdated) {
         guard t.state == "done" || t.state == "stopped" else { return }
@@ -1298,10 +1322,14 @@ final class AppState: ObservableObject {
         // Explain mostly answers on a card drawn on screen: show that one here
         // too, once (the brain repeats finished tasks, and it may be dismissed).
         let run = TaskBook.run(session: brainSession, task: t.task_id)
-        if t.state == "done", effectiveMode == .guide, lastDrawnAnswer != run,
-           let task = tasks.first(where: { $0.run == run }), let drawn = HistoryView.answer(of: task) {
-            lastDrawnAnswer = run
-            showAnswer(drawn)
+        if t.state == "done", lastDrawnAnswer != run, let task = tasks.first(where: { $0.run == run }) {
+            if let drawn = HistoryView.answer(of: task) {
+                lastDrawnAnswer = run
+                showAnswer(drawn)
+            } else if effectiveMode == .background || effectiveMode == .drive, let closing = HistoryView.closingLine(of: task) {
+                lastDrawnAnswer = run
+                showClosing(closing)
+            }
         }
         guard answerAwaitsItsQuestion, t.state == "done", t.startedByUser, effectiveMode == .guide, !t.title.contains("[typed ") else { return }
         answeredQuestion = t.title

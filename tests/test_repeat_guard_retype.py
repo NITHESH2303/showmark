@@ -79,7 +79,8 @@ def test_scrolls_and_next_clicks_that_change_the_screen_keep_running(line):
     brain, provider, backend, _ = _live(line + "\n", decider=NO_OPINION, max_turns=5)
     _screen_moves_after_each_action(brain)
     result = asyncio.run(brain.run("finish the setup wizard"))
-    assert result.status == "max_turns" and result.turns == 5 and len(provider.calls) == 5
+    turns = 6 if line.startswith("scroll") else 5  # reading gets one more turn, to answer
+    assert result.status == "max_turns" and result.turns == turns and len(provider.calls) == turns
     assert _typed(backend) == [] and result.stuck_reason == ""
     if line.startswith("click"):
         assert _clicks(backend) == 5

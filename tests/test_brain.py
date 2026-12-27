@@ -469,7 +469,7 @@ def test_scrolling_that_moves_the_screen_is_not_stuck():
     brain, provider, backend, _ = _live("scroll 640 400 0 500\n", max_turns=5)
     _screen_moves_after_each_action(brain)
     result = asyncio.run(brain.run("find the pricing table"))
-    assert result.status == "max_turns" and result.turns == 5
+    assert result.status == "max_turns" and result.turns == 6  # five, and one that may only answer
 
 
 def test_the_same_click_that_keeps_changing_the_screen_is_not_stuck():
@@ -543,7 +543,33 @@ def test_the_last_turn_is_told_to_answer_with_what_it_has():
     brain, provider, _, _ = _live(["scroll 640 400 0 500\n", "scroll 640 400 0 600\n", "scroll 640 400 0 700\n"], max_turns=3)
     asyncio.run(brain.run("summarize this page"))
     texts = [c["messages"][1].content for c in provider.calls]
-    assert ["last turn of this task" in t for t in texts] == [False, False, True]
+    assert ["last turn of this task" in t for t in texts] == [False, False, True, False]
+
+
+SCROLLS = ["scroll 640 400 0 500\n", "scroll 640 400 0 600\n", "scroll 640 400 0 700\n"]
+
+
+def test_reading_that_uses_every_turn_still_gets_one_to_answer():
+    """Live: told to answer on its last turn, the model scrolled again and the
+    article it had read was never summed up."""
+    brain, provider, backend, _ = _live([*SCROLLS, 'scroll 640 400 0 800\nanswer "It is about X."\ndone "read it"\n'], max_turns=3)
+    asyncio.run(brain.run("find an article and summarize it"))
+    assert len(provider.calls) == 4
+    assert "only answer" in provider.calls[3]["messages"][1].content
+    assert brain.said == ["It is about X."]
+    assert sum(e.kind == "scroll" for e in backend.posted) == 3  # the extra turn never acts
+
+
+def test_the_extra_turn_comes_once_and_only_after_reading():
+    brain, provider, _, _ = _live([*SCROLLS, "scroll 640 400 0 800\n"], max_turns=3)
+    result = asyncio.run(brain.run("summarize this page"))
+    assert result.status == "max_turns" and len(provider.calls) == 4
+    brain, provider, _, _ = _live(["scroll 640 400 0 500\n", "scroll 640 400 0 600\n", "click 10 10\n"], max_turns=3)
+    asyncio.run(brain.run("open the third result"))
+    assert len(provider.calls) == 3
+    brain, provider, _, _ = _live(['answer "It is X."\nscroll 640 400 0 500\n', *SCROLLS[1:]], max_turns=3)
+    asyncio.run(brain.run("summarize this page"))
+    assert len(provider.calls) == 3  # it already answered
 
 
 def test_no_change_feedback_sends_no_extra_frames():

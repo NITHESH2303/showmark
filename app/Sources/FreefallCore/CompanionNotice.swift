@@ -55,7 +55,7 @@ public struct CompanionNotice: Equatable, Sendable {
         case "unverified":
             short = "Done, but I could not confirm it"
             // No verdict either way: the raw score says nothing to a person.
-            if lower.contains("inconclusive") || lower.contains("returned no verdict") {
+            if couldNotTell(code: code, message: msg) {
                 return CompanionNotice(short: short, full: short + ". Please check the result yourself.")
             }
         case "instant":
@@ -74,6 +74,13 @@ public struct CompanionNotice: Equatable, Sendable {
             short = modelProblem(lower)?.short ?? "That did not work"
         }
         return CompanionNotice(short: short, full: withNextStep(msg.isEmpty ? short : msg, code: code))
+    }
+
+    /// The task ended with no verdict either way: nothing spoke against what
+    /// it says it did.
+    public static func couldNotTell(code: String, message: String) -> Bool {
+        let lower = message.lowercased()
+        return code == "unverified" && (lower.contains("inconclusive") || lower.contains("returned no verdict"))
     }
 
     /// The next step for each model failure, in the words the brain uses

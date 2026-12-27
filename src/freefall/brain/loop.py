@@ -586,6 +586,10 @@ QUESTION_TASK = re.compile(
     r"(?:what|what's|whats|which|who|whose|where|why|how|when|is|are|does|do|did|explain|describe|tell me|identify)\b",
     re.IGNORECASE,
 )
+# A task whose last turn only read the page gets one more turn, in which only
+# these run.
+READING_VERBS = frozenset({"scroll", "wait", "move", "note"})
+ANSWER_ONLY_VERBS = frozenset({"answer", "el_answer", "say", "note", "done"})
 RETURN_KEYS = frozenset({"return", "enter"})
 # The app search (Spotlight, Start, the Linux launcher) and a browser's
 # address bar, as the planner prompt opens them: Return after typing there
@@ -945,6 +949,7 @@ class Brain:
         # Verbs this turn ran (refused and denied lines included): a turn of
         # only say (and note/task) lines is a question to the user.
         self._turn_verbs: set[str] = set()
+        self._answer_only = False  # the extra turn after reading used them all: nothing in it acts
         self.draw_budget = draw.DrawBudget()
         # Repeated-step guard: the action lines of this turn and of the last
         # turn that acted, and how many turns in a row repeated them.
@@ -1933,6 +1938,17 @@ class Brain:
             self.confirmed.append(f"{cmd.as_written} (skipped: interrupted)")
             if assessment is not None:
                 assessment.cancel()
+            return
+        if self._answer_only and not self._releasing and cmd.verb not in ANSWER_ONLY_VERBS:
+            self._not_run(cmd)
+            if assessment is not None:
+                assessment.cancel()
+            # Close the client's pending check without asking or posting the action.
+            await self.gate.finalize(cmd, Verdict("deny", "no steps left"))
+            timing.dispatched_t = self.clock.now()
+            timing.extra["verdict"] = "deny"
+            self.print(f"  SKIPPED {cmd.raw}: no steps left, only an answer")
+            self._finish_timing(timing)
             return
         self._turn_verbs.add(cmd.verb)
         if self.refuses(cmd):
@@ -3973,7 +3989,8 @@ class Brain:
         reread = False  # this turn was already planned again after an unreadable reply (#1060)
         blip_retried = False  # this turn was already planned again after a model blip
         early_waits = 0  # this step was planned again because the screen was not ready
-        while turn < self.cfg.max_turns:
+        told = self._answer_only = False
+        while turn < self.cfg.max_turns + self._answer_only:
             if self.killswitch.stopped:
                 result.status = "stopped"
                 result.summary = self.killswitch.reason or "stopped"
@@ -4000,6 +4017,11 @@ class Brain:
                     "This is the last turn of this task. If you were asked to read, find or summarize something, write "
                     "answer now from your notes and this screen, say if you did not reach the end, then done. Otherwise "
                     "finish, or say what is left to do."
+                )
+            elif self._answer_only:
+                self.feedback.append(
+                    "You have no steps left, so only answer, say and done run now. Write answer with what you found, "
+                    "from your notes and this screen, say if you did not reach the end, then done."
                 )
             early = None
             if (
@@ -4315,6 +4337,15 @@ class Brain:
             await self._settle()
             if self._after_repeat(changes0, result):
                 break
+            told = told or self._told
+            if (
+                turn == self.cfg.max_turns > 1
+                and not self.cfg.guide
+                and not told
+                and "scroll" in self._turn_verbs
+                and self._turn_verbs <= READING_VERBS
+            ):
+                self._answer_only = True
         if self.interrupted.is_set():
             # The loop ended with an interrupt still pending: no turn was left to
             # plan again. A takeover ends the run as the user stopping it; saying

@@ -146,6 +146,21 @@ struct HistoryView: View {
         return nil
     }
 
+    /// What a task that acts wrote as it finished, when it told the user
+    /// nothing else: then it is the only place its result is.
+    static func closingLine(of t: TaskRecord) -> String? {
+        var closing: String?
+        for s in t.steps {
+            switch CommandParser.parse(s.line)?.command {
+            case .say?: return nil
+            case .done(let text)?: closing = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            default: break
+            }
+        }
+        guard let closing, !closing.isEmpty, closing.lowercased() != "done" else { return nil }
+        return closing
+    }
+
     func meta(_ t: TaskRecord, waited: Double) -> String {
         let cal = Calendar.current
         let day = cal.isDateInToday(t.started) ? "Today" : cal.isDateInYesterday(t.started) ? "Yesterday"
