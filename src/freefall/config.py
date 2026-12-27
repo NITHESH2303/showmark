@@ -184,6 +184,9 @@ def check_base_url(vendor: str, url: str) -> None:
 # The repeat detector and Esc twice still stop a run that goes nowhere.
 DEFAULT_MAX_TURNS = 6
 DRIVE_MAX_TURNS = 10
+# "Read this page" takes a turn per screen (up to 8, prompt.BACKGROUND_HINT),
+# then one to answer; max_seconds still ends a run that takes too long.
+BACKGROUND_MAX_TURNS = 14
 
 
 @dataclass
@@ -357,11 +360,11 @@ class Config:
 
     def turns_for(self, mode: str) -> int:
         """The turn limit for a run in `mode` (dry-run, background, drive,
-        guide). The user's own max_turns wins; otherwise Drive gets more
-        turns than the other modes."""
+        guide). The user's own max_turns wins; otherwise the modes that act
+        get more turns than the others."""
         if self.max_turns > 0:
             return self.max_turns
-        return DRIVE_MAX_TURNS if mode == "drive" else DEFAULT_MAX_TURNS
+        return {"drive": DRIVE_MAX_TURNS, "background": BACKGROUND_MAX_TURNS}.get(mode, DEFAULT_MAX_TURNS)
 
     def public_dict(self) -> dict[str, Any]:
         """Config for logs. Contains env var names only, never values."""

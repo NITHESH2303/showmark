@@ -7,6 +7,8 @@ import pytest
 from test_direct_act_confirm import drive
 from test_server import send, until
 
+from freefall.safety.killswitch import KillSwitch
+
 
 @pytest.mark.parametrize(
     "line, action",
@@ -22,3 +24,22 @@ def test_the_box_is_told_what_a_shortcut_does(line, action):
             assert "denied" in (await work)[-1]
 
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("line, said", [("press cmd+q", "press cmd+q"), ('type "secret plan\\n"', "typing text")])
+def test_a_step_nobody_approved_says_so(line, said, monkeypatch):
+    """Live: the box timed out unseen and History said "failed or denied"."""
+    reasons = []
+    trigger = KillSwitch.trigger
+    monkeypatch.setattr(KillSwitch, "trigger", lambda self, reason="", *a, **k: (reasons.append(reason), trigger(self, reason, *a, **k))[1])
+
+    async def go():
+        async with drive() as (ws, s):
+            work = asyncio.create_task(s.call("act", lines=[line]))
+            q = await until(ws, "confirm.request")
+            await send(ws, "confirm.reply", confirm_id=q["confirm_id"], approved=False)
+            await work
+
+    asyncio.run(go())
+    assert any("waited for your OK" in r and said in r for r in reasons), reasons
+    assert not any("secret" in r for r in reasons)

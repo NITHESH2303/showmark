@@ -61,6 +61,7 @@ def test_the_model_is_told_about_browsers_pages_and_misheard_words():
     assert "app in front" in BACKGROUND_HINT
     assert 'open "https://' in BACKGROUND_HINT
     assert "scroll" in BACKGROUND_HINT and "misheard" in BACKGROUND_HINT
+    assert "https://word.new" in BACKGROUND_HINT
     assert '"this page"' in BACKGROUND_HINT  # the whole page, also when they do not say "whole"
 
 

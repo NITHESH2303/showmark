@@ -537,6 +537,15 @@ def test_a_scroll_that_moves_nothing_is_said_so():
     assert result.status == "done"  # the end of a page does not move either
 
 
+def test_the_last_turn_is_told_to_answer_with_what_it_has():
+    """Live: a page summary ran out of turns while still scrolling, and the
+    user got nothing of what it had read."""
+    brain, provider, _, _ = _live(["scroll 640 400 0 500\n", "scroll 640 400 0 600\n", "scroll 640 400 0 700\n"], max_turns=3)
+    asyncio.run(brain.run("summarize this page"))
+    texts = [c["messages"][1].content for c in provider.calls]
+    assert ["last turn of this task" in t for t in texts] == [False, False, True]
+
+
 def test_no_change_feedback_sends_no_extra_frames():
     """Public #624: the no-change note is text only; each turn still sends the
     model one screenshot, as on a turn whose action changed the screen."""

@@ -3995,6 +3995,12 @@ class Brain:
                 self.print(f"stopped: {result.error}")
                 break
             turn += 1
+            if turn == self.cfg.max_turns > 1 and not self.cfg.guide:
+                self.feedback.append(
+                    "This is the last turn of this task. If you were asked to read, find or summarize something, write "
+                    "answer now from your notes and this screen, say if you did not reach the end, then done. Otherwise "
+                    "finish, or say what is left to do."
+                )
             early = None
             if (
                 self._turn_mutated

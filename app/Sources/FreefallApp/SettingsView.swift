@@ -129,7 +129,7 @@ struct SettingsView: View {
                     Text("Off: \(Brand.name) asks only before quitting an app or closing a window or tab.").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
-            Stepper(value: $state.countdown, in: 1...10) {
+            Stepper(value: $state.countdown, in: 1...60) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text("Countdown"); Spacer(); Text("\(state.countdown) s").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2) }
                     Text("How long a confirmation waits. If you don't choose Now, \(Brand.name) does not do it.").font(T.callout).foregroundStyle(P.ink2)

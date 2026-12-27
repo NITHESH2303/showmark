@@ -147,7 +147,9 @@ BACKGROUND_HINT = (
     "pressing keys there. An app you open stays behind the window in front in this mode (it never comes to "
     "the front), and keys go to it all the same: never open it again to bring it forward.\n"
     'To visit a website or search the web, open its address: open "https://excalidraw.com" or '
-    'open "https://www.google.com/search?q=red+shoes" (it opens in a new tab). Do not type into the address bar.\n'
+    'open "https://www.google.com/search?q=red+shoes" (it opens in a new tab). Do not type into the address bar. '
+    "When you know the address, skip the search: a new Word, Excel or PowerPoint document on the web is "
+    'https://word.new, https://excel.new or https://powerpoint.new.\n'
     'When asked to read, summarize or search a page or article ("this page" means all of it, "my screen" only what '
     "shows), one screen is not the page: scroll down about a screen at a "
     "time, keep what matters with note, and answer when the page stops moving or after 8 screens. If you did not reach "

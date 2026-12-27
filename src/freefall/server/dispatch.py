@@ -779,7 +779,12 @@ class SessionBrain(Brain):
                 # copy of the last two: the turn ends as stuck with its reason.
                 pass
             else:
-                self.killswitch.trigger(timing.extra.get("stop_reason") or "command failed or denied")
+                why = timing.extra.get("stop_reason") or "command failed or denied"
+                if timing.extra.get("verdict") == "deny" and self.gate.asked_cmd == s.cmd_id and "stop_reason" not in timing.extra:
+                    # Never the text itself: this line is kept in History.
+                    step = "typing text" if cmd.verb in ("type", "el_type") else cmd.raw if cmd.verb == "press" else cmd.verb
+                    why = f"I waited for your OK before this step and did not get it: {step}"
+                self.killswitch.trigger(why)
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:

@@ -40,6 +40,10 @@ public final class CGEventPoster: EventPoster {
     /// Last position we sent to each target, used for button events without coordinates.
     var lastPoint: [PostTarget: CGPoint] = [:]
 
+    /// Replaceable in tests: the window under a point, and where events go.
+    var windowAt: (pid_t, CGPoint) -> (id: CGWindowID, bounds: CGRect)? = { CGEventPoster.window(pid: $0, at: $1) }
+    var send: ((CGEvent, PostTarget) -> Void)?
+
     public init() {
         source = CGEventSource(stateID: .privateState)
         source?.userData = Freefall.eventTag
@@ -82,7 +86,7 @@ public final class CGEventPoster: EventPoster {
 
     /// Say which window an event is for and where in it. The window server
     /// does this for real input; an event posted to a process skips it, and a
-    /// scroll without both reaches no view.
+    /// scroll or a click without both reaches no view.
     static func address(_ ev: CGEvent, to window: CGWindowID, bounds: CGRect, at p: CGPoint) {
         for field in [eventWindow, windowUnderPointer, windowThatCanHandle] { ev.setIntegerValueField(field, value: Int64(window)) }
         setWindowLocation?(ev, CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY))
@@ -105,6 +109,7 @@ public final class CGEventPoster: EventPoster {
     }
 
     func deliver(_ ev: CGEvent, _ target: PostTarget) {
+        if let send { return send(ev, target) }
         switch target {
         case .system: ev.post(tap: .cghidEventTap)
         case .process(let pid): ev.postToPid(pid)
@@ -146,11 +151,8 @@ public final class CGEventPoster: EventPoster {
             if e.kind == .mouseDown || e.kind == .mouseUp {
                 ev.setIntegerValueField(.mouseEventClickState, value: Int64(e.clickState))
             }
-            if case .process(let pid) = target, let wid = Self.windowID(pid: pid, at: point) {
-                // Events posted to a process skip the window server's hit test;
-                // without a window number AppKit cannot route the click.
-                ev.setIntegerValueField(Self.windowUnderPointer, value: Int64(wid))
-                ev.setIntegerValueField(Self.windowThatCanHandle, value: Int64(wid))
+            if case .process(let pid) = target, let w = windowAt(pid, point) {
+                Self.address(ev, to: w.id, bounds: w.bounds, at: point)
             }
             tag(ev, flags: e.flags)
             deliver(ev, target)
@@ -183,7 +185,7 @@ public final class CGEventPoster: EventPoster {
                 throw PostError.createFailed("scroll")
             }
             ev.location = point
-            if case .process(let pid) = target, let w = Self.window(pid: pid, at: point) {
+            if case .process(let pid) = target, let w = windowAt(pid, point) {
                 Self.address(ev, to: w.id, bounds: w.bounds, at: point)
             }
             tag(ev, flags: e.flags)

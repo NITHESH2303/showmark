@@ -13,7 +13,7 @@ import pytest
 
 from freefall.brain.prompt import DRAW_IN_APP, DRAW_SECTION, system_prompt
 from freefall.cli import _config_from_args, build_parser
-from freefall.config import DEFAULT_MAX_TURNS, DRIVE_MAX_TURNS, Config, ConfigError, load_config
+from freefall.config import BACKGROUND_MAX_TURNS, DEFAULT_MAX_TURNS, DRIVE_MAX_TURNS, Config, ConfigError, load_config
 from freefall.providers.fake import FakeProvider
 from freefall.server.session import Session
 from freefall.types import Frame
@@ -66,11 +66,12 @@ def test_a_drawing_path_in_the_prompt_parses_and_runs_as_a_drag():
 # ---------------------------------------------------------------- turn limit
 
 
-def test_drive_gets_ten_turns_and_other_modes_keep_six():
+def test_acting_modes_get_more_turns_and_the_others_keep_six():
     cfg = Config()
     assert (DEFAULT_MAX_TURNS, DRIVE_MAX_TURNS) == (6, 10)
     assert cfg.turns_for("drive") == 10
-    for mode in ("dry-run", "background", "guide"):
+    assert cfg.turns_for("background") == BACKGROUND_MAX_TURNS >= 12  # 8 screens of a page, then the answer
+    for mode in ("dry-run", "guide"):
         assert cfg.turns_for(mode) == 6
 
 
@@ -110,7 +111,7 @@ def _session(mode, **cfg):
     "mode, cfg, turns",
     [
         ("drive", {}, 10),
-        ("background", {}, 6),
+        ("background", {}, BACKGROUND_MAX_TURNS),
         ("dry-run", {}, 6),
         ("drive", {"max_turns": 5}, 5),
         ("background", {"max_turns": 12}, 12),
