@@ -56,6 +56,14 @@ KEEP_GOING = re.compile(
     re.I,
 )
 
+# A request given while another one runs that builds on it ("then send it",
+# "once it's done, ..."): it needs that one to have worked.
+BUILDS_ON = re.compile(
+    r"^\s*(?:(?:and|ok(?:ay)?|so)[,\s]+)*(?:then\b|after(?:wards?\b|\s+(?:that|this|it)\b)"
+    r"|(?:once|when|if)\s+(?:(?:it|that|this)(?:'s|\u2019s)?|you(?:'re|\u2019re)?|done|finished)\b)",
+    re.I,
+)
+
 # How a task of a list ended, from its run's status.
 OK = "done"
 SKIPPED = "skipped"  # the user dismissed or finished it from the list before it started
@@ -118,7 +126,14 @@ def outcome(status: str) -> str:
 class ListResult:
     ran: list[tuple[str, str]] = field(default_factory=list)  # (task, outcome) in order
     not_run: list[str] = field(default_factory=list)  # tasks that never started
-    why: str = ""  # why the list ended early ("" = every task ran)
+    why: str = ""  # why the first of them did not start ("" = every task ran)
+    skipped: dict[int, str] = field(default_factory=dict)  # their place in the list -> why
+
+    def skip(self, tasks: list[str], start: int, end: int, why: str) -> None:
+        for i in range(start, end):
+            self.not_run.append(tasks[i])
+            self.skipped[i] = why
+        self.why = self.why or why
 
     @property
     def ok(self) -> bool:
@@ -129,32 +144,36 @@ async def run_list(
     tasks: TaskList,
     run_one: Callable[[int, str], Awaitable[str]],
     stopped: Callable[[], bool],
-    answers: Callable[[int], bool] = lambda i: False,
+    separate: Callable[[int], bool] = lambda i: False,
 ) -> ListResult:
     """Run each task with `run_one(index, text)` (it returns the run status),
-    in order. Ends early on a stop, a question for the user (unless
-    `answers(i)`: task i is a request the user typed while the list ran, so
-    it is the answer), or a failure the list does not allow past."""
+    in order. A stop ends it. A question for the user, or a failure the list
+    does not allow past, skips the tasks that belong with that one, up to the
+    next `separate(i)`: task i starts a request of its own, which the user
+    gave while the list ran (it may be the answer to that question)."""
     out = ListResult()
-    for i, text in enumerate(tasks.items):
+    items, i = tasks.items, 0  # `items` may grow while a task runs
+    while i < len(items):
         if stopped():
-            out.not_run = tasks.items[i:]
-            out.why = "stopped"
+            out.skip(items, i, len(items), "stopped")
             break
-        result = outcome(await run_one(i, text))
-        out.ran.append((text, result))
-        rest = tasks.items[i + 1 :]
-        if not rest:
+        result = outcome(await run_one(i, items[i]))
+        out.ran.append((items[i], result))
+        i += 1
+        if i == len(items):
             break
         if result == STOPPED or stopped():
-            out.not_run, out.why = rest, "stopped"
+            out.skip(items, i, len(items), "stopped")
             break
-        if result == ASKED and not answers(i + 1):
-            out.not_run, out.why = rest, f"task {i + 1} asked you a question"
-            break
-        if result == FAILED and not tasks.keep_going:
-            out.not_run, out.why = rest, f"task {i + 1} did not finish"
-            break
+        if result == ASKED:
+            why = f"task {i} asked you a question"
+        elif result == FAILED and not tasks.keep_going:
+            why = f"task {i} did not finish"
+        else:
+            continue
+        after = next((j for j in range(i, len(items)) if separate(j)), len(items))
+        out.skip(items, i, after, why)
+        i = after
     return out
 
 

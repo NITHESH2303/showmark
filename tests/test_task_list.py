@@ -251,25 +251,101 @@ def test_a_follow_up_while_one_task_runs_runs_after_it():
     with_session(body)
 
 
-def test_follow_ups_join_a_running_list_and_wait_after_a_failure():
+def test_a_separate_request_runs_after_a_failure_but_the_rest_of_the_list_does_not():
+    """Two requests that have nothing to do with each other: the first one
+    failing, or not being confirmed, must not lose the second."""
     log = []
 
     async def body(s):
         hold = asyncio.Event()
+        s.memory = "x"
         scripted(s, ["hold", "error", "done", "done"], log, hold)
         await s.start(LIST, user=True)
         await s.start("summarize the page", user=True)
         hold.set()
         await s.list_job
-        # Task 2 failed: by default the rest, the follow-up too, never start.
-        assert log == ["open Notes", "make a note"]
-        assert [t["state"] for t in await s.call("tasks")][2:] == ["stopped", "stopped"]
+        # Task 2 failed: the rest of its own list never starts; the separate request does.
+        assert log == ["open Notes", "make a note", "summarize the page"]
+        tasks = await s.call("tasks")
+        assert [t["state"] for t in tasks][2:] == ["stopped", "done"]
+        assert any("Not started: task 2 did not finish" in n for n in tasks[2]["notes"])
+        # "search for it" can only mean the task that never ran if that one is remembered.
+        assert any(q == "open Safari" and a.startswith("not started") for q, a, _ in s.history)
         # Once the list ended, a new request starts on its own.
         scripted(s, ["done"], log)
         got = await s.start("write a summary", user=True)
         assert "list" not in got
         await s.job
         assert log[-1] == "write a summary"
+
+    with_session(body)
+
+
+@pytest.mark.parametrize("status", ["unverified", "error", "max_turns"])
+def test_two_requests_in_a_row_both_run(status):
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:" + status, "done"], log, hold)
+        await s.start("find the important mail", user=True)
+        await asyncio.sleep(0.05)
+        await s.start("review the open pull requests", user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["find the important mail", "review the open pull requests"]
+        codes = [c.kwargs.get("code") for c in s.emit.await_args_list if c.args and c.args[0] == "error"]
+        assert "task_list" not in codes  # nothing was dropped, so nothing to report
+
+    with_session(body)
+
+
+@pytest.mark.parametrize("text", ["then send it", "And then send it", "after that, send it", "once it's done send it"])
+def test_a_request_that_builds_on_the_running_one_still_waits_for_it(text):
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:unverified", "done", "done"], log, hold)
+        await s.start("draft the reply", user=True)
+        await asyncio.sleep(0.05)
+        await s.start(text, user=True)
+        await s.start("review the pull request", user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["draft the reply", "review the pull request"]
+
+    with_session(body)
+
+
+def test_a_list_typed_while_a_task_runs_is_one_request():
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:error", "error", "done"], log, hold)
+        await s.start("make a note milk", user=True)
+        await asyncio.sleep(0.05)
+        await s.start(LIST, user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["make a note milk", "open Notes"]  # its first task failed: its own rest stops
+
+    with_session(body)
+
+
+def test_a_stop_still_ends_every_separate_request():
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:stopped", "done"], log, hold)
+        await s.start("delete the file", user=True)
+        await asyncio.sleep(0.05)
+        await s.start("review the pull request", user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["delete the file"]
 
     with_session(body)
 
