@@ -151,6 +151,19 @@ def is_browser(app: str | None) -> bool:
     return name in _BROWSER_NAMES or bool(_BROWSER_FAMILY.match(name))
 
 
+def is_other_browser(wanted: str, front: str | None, request: str) -> bool:
+    """True when `wanted` is a browser, another one is in front, and the
+    request does not name `wanted`: the user is already browsing."""
+    if not (is_browser(wanted) and is_browser(front)):
+        return False
+
+    def words(name: str) -> set[str]:
+        return set(re.findall(r"\w+", name.lower())) - {"google", "microsoft", "mozilla", "browser"}
+
+    names = words(wanted)
+    return not (names & words(front) or names & set(re.findall(r"\w+", request.lower())))
+
+
 def _shortcut_keys(name: str, platform: str | None) -> tuple[str, ...]:
     mac = resolve_platform(platform) == "macos"
     if name == "back":
@@ -168,7 +181,7 @@ _REPEAT = re.compile(
 )
 
 
-_QUIT = re.compile(r"^(quit|exit|close|quick|quite|fit)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application))?$", re.I)
+_QUIT = re.compile(r"^(quit|exit|close|quick|quite|quid|quint|fit)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application))?$", re.I)
 _APP_PROCESS = re.compile(r"^(?:(?!\.app/).)*/([^/]+)\.app/Contents/MacOS/[^/]+$")
 _APP_FOLDERS = ("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities")
 

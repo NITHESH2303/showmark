@@ -149,13 +149,15 @@ BACKGROUND_HINT = (
     'To visit a website or search the web, open its address: open "https://excalidraw.com" or '
     'open "https://www.google.com/search?q=red+shoes" (it opens in a new tab). Do not type into the address bar. '
     "When you know the address, skip the search: a new Word, Excel or PowerPoint document on the web is "
-    'https://word.new, https://excel.new or https://powerpoint.new.\n'
+    "https://word.new, https://excel.new or https://powerpoint.new. Google Docs, Gmail and the like are websites, not "
+    "apps: open their address. To find a document in Google Docs or Drive, open "
+    '"https://drive.google.com/drive/search?q=resume". Stay in the browser the user is in unless they name another.\n'
     'When asked to read, summarize or search a page or article ("this page" means all of it, "my screen" only what '
     "shows), one screen is not the page: scroll down about a screen at a "
     "time, keep what matters with note, and answer when the page stops moving or after 8 screens. If you did not reach "
     "the end, say so. Scroll once per turn, last in the turn, and note only what the current screenshot shows.\n"
     "Requests are often dictated, so a word can be misheard. When one makes no sense, take the likely word that sounds "
-    'like it ("excalate rock" is Excalidraw) and name what you chose in your answer or done line. If you cannot tell, ask.'
+    'like it ("excalate rock" is Excalidraw; "the speech" is "this page" when a page or article is in front) and name what you chose in your answer or done line. If you cannot tell, ask.'
 )
 
 GRID_NOTE = "coordinates are on a 0-1000 grid over the attached screenshot: 0 0 is top-left, 1000 1000 bottom-right"

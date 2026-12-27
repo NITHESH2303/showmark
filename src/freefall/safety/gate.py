@@ -1486,6 +1486,18 @@ def presses_return(cmd: Command) -> bool:
     return cmd.verb == "hold" and cmd.args.get("key") == "return"
 
 
+def web_search_box(el: dict) -> bool:
+    """A Mac text field named exactly "Search" (Google Docs' box: browsers
+    report a web page's search box as a plain text field). Not one in a
+    dialog, nor one that any of its names calls a chat or prompt box."""
+    names = element_names(el)
+    return (
+        any(n.lower() == "search" for n in names)
+        and not el.get("dialog")
+        and not any(CHAT_LIKE.search(n) for n in names)
+    )
+
+
 def search_or_address_field(el: dict) -> bool:
     """A real search field (AXSearchField: the Mac client reports a text
     field with that subrole under this role) or a browser's address bar
@@ -1499,6 +1511,8 @@ def search_or_address_field(el: dict) -> bool:
         return False
     ident = el.get("id")
     if isinstance(ident, str) and ident.strip().lower() in ADDRESS_BAR_IDS:
+        return True
+    if role in ("AXTextField", "AXComboBox") and web_search_box(el):
         return True
     return any(n.lower() in ADDRESS_BAR_NAMES for n in element_names(el))
 

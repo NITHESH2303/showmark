@@ -4,8 +4,10 @@ was not opened in Ulaa, and a page was read without scrolling."""
 import asyncio
 
 import pytest
+from brain_host import as_brain_host
 from test_direct_act_confirm import app_client
-from test_server import frame, send, until
+from test_background_recovery import planner
+from test_server import client, frame, send, until
 
 from freefall import instant
 from freefall.brain.prompt import BACKGROUND_HINT
@@ -20,7 +22,7 @@ def match(text, platform="macos", **kw):
 
 
 @pytest.mark.parametrize(
-    "text", ["Quit calculator.", "quit the calculator", "Quick calculator.", "Quit the calculator app", "close Calculator", "exit calculator", "Fit calculator.", "Quite calculator"]
+    "text", ["Quit calculator.", "quit the calculator", "Quick calculator.", "Quit the calculator app", "close Calculator", "exit calculator", "Fit calculator.", "Quite calculator", "Quid calculator.", "Quint calculator"]
 )
 def test_quit_names_the_app(text):
     intent = match(text)
@@ -62,6 +64,8 @@ def test_the_model_is_told_about_browsers_pages_and_misheard_words():
     assert 'open "https://' in BACKGROUND_HINT
     assert "scroll" in BACKGROUND_HINT and "misheard" in BACKGROUND_HINT
     assert "https://word.new" in BACKGROUND_HINT
+    assert '"the speech"' in BACKGROUND_HINT  # how "this page" was heard
+    assert "Google Docs" in BACKGROUND_HINT and "drive.google.com/drive/search?q=" in BACKGROUND_HINT
     assert '"this page"' in BACKGROUND_HINT  # the whole page, also when they do not say "whole"
 
 
@@ -89,3 +93,42 @@ def test_the_quit_box_comes_only_after_the_app_is_chosen(monkeypatch):
             await until(ws, "task.updated", state="done")
 
     asyncio.run(go())
+
+
+@pytest.mark.parametrize(
+    "wanted, front, request_text, other",
+    [
+        ("Safari", "Ulaa", "open Google Docs and search for resume", True),
+        ("Google Chrome", "Microsoft Edge", "open Google Docs", True),  # "Google" names no browser
+        ("Safari", "Ulaa", "open example.com in Safari", False),
+        ("Google Chrome", "Ulaa", "use chrome for this", False),
+        ("Edge", "Microsoft Edge", "open Google Docs", False),  # the same browser
+        ("Safari", "Finder", "open Google Docs", False),  # no browser in front
+        ("Safari", None, "open Google Docs", False),
+        ("Notes", "Ulaa", "open my list", False),
+    ],
+)
+def test_another_browser_is_opened_only_when_named(wanted, front, request_text, other):
+    assert instant.is_other_browser(wanted, front, request_text) is other
+
+
+def test_a_request_stays_in_the_browser_in_front(monkeypatch):
+    as_brain_host(monkeypatch, "macos")
+    seen, lines = [], []
+    planner(monkeypatch, [['open "Safari"'], ['open "https://docs.google.com"', 'done "opened Google Docs"']], seen)
+
+    async def request(key, kind, timeout, *, cmds):
+        lines.append(cmds[0]["line"])
+        return {"ok": True}
+
+    async def run():
+        async with client("background", platform="macos") as (_, s):
+            s.cfg.provider = "openrouter:test/planner"
+            s.cfg.app_response_timeout_s = 0.01
+            s.state["frontmost_app"] = "Ulaa"
+            monkeypatch.setattr(s, "request", request)
+            await s.brain(planning=True).run("open Google Docs")
+
+    asyncio.run(run())
+    assert 'open "Safari"' not in lines and 'open "https://docs.google.com"' in lines
+    assert "already using" in seen[1][1]

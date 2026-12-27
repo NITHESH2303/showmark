@@ -212,6 +212,28 @@ def test_a_field_merely_named_like_search_or_an_address_asks(monkeypatch, field)
     assert verdict(monkeypatch, "press return", field).action == "confirm"
 
 
+@pytest.mark.parametrize("role", ["AXTextField", "AXComboBox"])
+def test_return_in_a_web_box_named_exactly_search_does_not_ask(monkeypatch, role):
+    """Google Docs' search box: browsers report it as a plain text field."""
+    field = el(1, role, None, 0, 0, label="Search", id="q42")
+    assert not return_may_send(field)
+    assert verdict(monkeypatch, "press return", field).action == "allow"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        el(1, "AXTextArea", "Search", 0, 0),
+        el(1, "AXTextField", "Search", 0, 0, placeholder="Type a message"),
+        el(1, "AXTextField", "Search", 0, 0, dialog="Share via Messages"),
+        el(1, "AXTextField", "Search or ask", 0, 0),
+    ],
+    ids=["text-area", "chat", "dialog", "longer-name"],
+)
+def test_a_search_box_that_could_send_still_asks(monkeypatch, field):
+    assert verdict(monkeypatch, "press return", field).action == "confirm"
+
+
 def test_the_new_floor_never_loosens_anything(monkeypatch):
     # A button with focus keeps its name floor; unknown focus keeps its floor.
     assert "Send" in verdict(monkeypatch, "press return", el(1, "AXButton", "Send", 0, 0)).reason

@@ -26,6 +26,7 @@ from ..commands import (
     parse_line,
 )
 from ..elements import _clean_text
+from ..instant import is_other_browser
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
@@ -297,6 +298,8 @@ class WireSink(Executor):
         # last await before a line is posted.
         self.stopping = lambda: False
         self.releasing = lambda: False
+        # The request's own words (SessionBrain sets it).
+        self.request_text = lambda: ""
         # Words of a streaming say line are on the client's card, and its
         # complete `say` has not been sent yet (SayStream).
         self.say_open = False
@@ -342,6 +345,9 @@ class WireSink(Executor):
         s.validate_mode(s.mode)
         if stale(cmd, frame, s.ring.newest(), s.clock.now()):
             return ExecResult(cmd, error="stale_target")
+        if cmd.verb == "open" and s.mode == "background":
+            if is_other_browser(cmd.args["text"], s.state.get("frontmost_app"), self.request_text()):
+                return ExecResult(cmd, error="other_browser")
         if cmd.verb == "inspect":
             await s.emit(
                 "ink.draw",
@@ -444,6 +450,8 @@ RECOVERY_HINTS = {
     "inside one of its windows first; system-wide shortcuts such as Spotlight do not work here.",
     "open_not_found": "no app or folder has that name on this computer. Use the exact app name, or do the job "
     "in an app that is already open.",
+    "other_browser": "the user is already using a browser and did not name another one, so it was not opened. "
+    'Open the web address directly (open "https://...") and it opens in their browser.',
     "off_target_app": "this session is limited to one app, so another app or a folder cannot be opened. Do the "
     "task inside the shared app, or tell the user with say what you need them to share.",
     "element_disabled": "that element is disabled right now. Look at the screenshot for what must happen first.",
@@ -579,6 +587,7 @@ class SessionBrain(Brain):
         if isinstance(self.executor, WireSink):
             self.executor.stopping = self._stopping
             self.executor.releasing = lambda: self._releasing
+            self.executor.request_text = lambda: self.task or ""
 
     def _may_have_sent(self, cmd, error):
         """A line the Windows app refused for another window in front, after
