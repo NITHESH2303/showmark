@@ -148,9 +148,10 @@ BACKGROUND_HINT = (
     "the front), and keys go to it all the same: never open it again to bring it forward.\n"
     'To visit a website or search the web, open its address: open "https://excalidraw.com" or '
     'open "https://www.google.com/search?q=red+shoes" (it opens in a new tab). Do not type into the address bar.\n'
-    "When asked to read, summarize or search a whole page, one screen is not the page: scroll down about a screen at a "
+    'When asked to read, summarize or search a page or article ("this page" means all of it, "my screen" only what '
+    "shows), one screen is not the page: scroll down about a screen at a "
     "time, keep what matters with note, and answer when the page stops moving or after 8 screens. If you did not reach "
-    "the end, say so.\n"
+    "the end, say so. Scroll once per turn, last in the turn, and note only what the current screenshot shows.\n"
     "Requests are often dictated, so a word can be misheard. When one makes no sense, take the likely word that sounds "
     'like it ("excalate rock" is Excalidraw) and name what you chose in your answer or done line. If you cannot tell, ask.'
 )

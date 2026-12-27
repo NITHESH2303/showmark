@@ -584,6 +584,42 @@ def test_tool_call_lines_stream_out_and_codex_gets_an_answer():
     assert not any(m.get("method") == "turn/interrupt" for m in t.sent)  # completed turns are not interrupted
 
 
+def test_one_reply_acts_once_then_waits_for_a_new_picture():
+    """Live: asked to read a whole page, the model called the tool four times
+    on one screenshot, noted text it had never seen, then hung for 90 s."""
+
+    async def turn(t):
+        for i, lines in enumerate((["scroll 620 470 0 420", 'note "seen"'], ["scroll 620 470 0 420", 'note "made up"'])):
+            call = note("item/tool/call", callId=f"c{i}", tool="freefall_commands", arguments={"lines": lines})
+            await t.from_codex.put({"id": 7 + i, **call})
+        # and turn/completed never comes
+
+    async def consume(p):
+        out = [c async for c in p.stream(MSGS, images=[FRAME])]
+        await asyncio.sleep(0.05)
+        return out
+
+    chunks, t = run_memory(turn, consume)
+    assert chunks == ["scroll 620 470 0 420\n", 'note "seen"\n']
+    assert any(m.get("method") == "turn/interrupt" for m in t.sent)
+
+
+def test_a_turn_that_hangs_after_its_lines_is_not_a_failure():
+    async def turn(t):
+        call = note("item/tool/call", callId="c", tool="freefall_commands", arguments={"lines": ['done "ok"']})
+        await t.from_codex.put({"id": 7, **call})
+
+    async def consume(p):
+        p.after_batch_s = 0.05
+        out = [c async for c in p.stream(MSGS, images=[FRAME])]
+        await asyncio.sleep(0.05)
+        return out
+
+    chunks, t = run_memory(turn, consume)
+    assert chunks == ['done "ok"\n']
+    assert any(m.get("method") == "turn/interrupt" for m in t.sent)
+
+
 def test_a_cancelled_request_is_cancelled_at_every_loop_step():
     """CodexClient.request (thread/start, turn/start) cancelled at each loop
     step around Codex's immediate reply: a cancel the task accepted always

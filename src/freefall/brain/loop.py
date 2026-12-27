@@ -2256,7 +2256,7 @@ class Brain:
         if res.error is None:
             if cmd.verb in MUTATING:
                 self._ran_action = True
-            elif cmd.verb in draw.ALL_DRAW_VERBS:
+            elif cmd.verb in draw.ALL_DRAW_VERBS and cmd.verb not in ("answer", "el_answer"):
                 self._drew = True
             self._note_typed(cmd, focused, sends is not None)
         else:
@@ -3689,6 +3689,13 @@ class Brain:
                     self.feedback.append(
                         f"No visible screen change after {cmd.as_written}. "
                         "Verify the target position or try a different control."
+                    )
+                elif cmd.verb == "scroll":
+                    # Not no_change: the end of a page does not move either.
+                    self.feedback.append(
+                        f"Nothing moved after {cmd.as_written}: you are at the end, or the scroll did not reach the "
+                        "page. If there should be more, press pagedown, or scroll over the middle of the page. "
+                        "Never describe a part you have not seen."
                     )
             self._last_mutating_cmd = None
         return no_change

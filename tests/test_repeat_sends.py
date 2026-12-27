@@ -159,6 +159,14 @@ def test_return_in_a_search_field_is_not_a_send():
     assert asked == []
 
 
+def test_a_written_answer_is_not_a_drawing():
+    """Live: "Can you summarize ... this page?" was answered, refused as "only
+    drawings ran", and answered a second time."""
+    brain, _, _, _ = _brain(['answer "It is about cats."\ndone "Summarized the page."\n'], step_done=0.9)
+    result = asyncio.run(brain.run("Can you summarize what are the things in this page?"))
+    assert result.status == "done" and result.turns == 1
+
+
 def test_a_box_alone_does_not_do_an_action_task():
     """Live: `box ... "Skip ad"` then done "Skipped the ad.", accepted."""
     brain, _, _, _ = _brain(['box 853 530 77 21 "Skip ad"\ndone "Skipped the ad."\n'], step_done=0.9)

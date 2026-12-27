@@ -801,6 +801,7 @@ class ChatGPTProvider:
         argv: list[str] | None = None,
         transport_factory: Callable[[list[str], str | None], Transport] | None = None,
         turn_timeout_s: float = 90.0,
+        after_batch_s: float = 10.0,
     ):
         self.model = "" if model in ("", "default") else model
         self.name = f"chatgpt:{self.model or 'default'}"
@@ -810,6 +811,7 @@ class ChatGPTProvider:
         self._argv = argv
         self._factory = transport_factory
         self.turn_timeout_s = turn_timeout_s
+        self.after_batch_s = after_batch_s  # how long a turn may stay open once its lines went out
         self.timing = StreamTiming()
 
     def _launch(self) -> list[str]:
@@ -876,6 +878,7 @@ class ChatGPTProvider:
         # as Deltas at their offset in the reply, so the brain passes on only
         # what did not already run (brain/stream_guard.py).
         calls_seen: set[str] = set()
+        batch_ran = False
         attempt = 0
         attempt_len = 0
         try:
@@ -909,8 +912,12 @@ class ChatGPTProvider:
                         lines = split_lines(params.get("arguments"))
                         repeat = bool(call) and call in calls_seen
                         calls_seen.add(call)
-                        if repeat:
-                            lines = []  # already queued: answer again, run nothing
+                        # One batch per screenshot. Told to end its turn, a
+                        # model may still call again, about a screen it has not
+                        # seen: the next turn asks again with a new picture.
+                        blind = batch_ran and not repeat
+                        if repeat or blind:
+                            lines = []  # already queued, or blind: answer, run nothing
                         await client.reply(
                             msg,
                             {
@@ -929,6 +936,11 @@ class ChatGPTProvider:
                             sent_lines += 1
                             yield Delta(line + "\n", attempt_len, attempt)
                             attempt_len += len(line) + 1
+                        if blind:
+                            break  # `finally` interrupts Codex
+                        if lines:
+                            batch_ran = True
+                            deadline = min(deadline, asyncio.get_running_loop().time() + self.after_batch_s)
                         continue
                     await self._deny(client, msg)
                     raise ProviderError(
@@ -959,6 +971,7 @@ class ChatGPTProvider:
                     # deliberate second "press tab" still runs; a call
                     # delivered twice is caught by its callId above.
                     text = []
+                    batch_ran = False  # the rest of the same reply
                 elif method == "turn/completed":
                     finished = True
                     t = params.get("turn") or {}
@@ -972,6 +985,8 @@ class ChatGPTProvider:
                 self.timing.mark_token()
                 yield "".join(text).strip() + "\n"
         except TimeoutError as exc:
+            if batch_ran:
+                return  # its lines went out; only the end of the turn is missing
             raise ProviderError(f"the Codex turn took longer than {self.turn_timeout_s:.0f} s") from exc
         finally:
             client.unsubscribe(thread_id)

@@ -54,21 +54,38 @@ public final class CGEventPoster: EventPoster {
     static let windowThatCanHandle = CGEventField(rawValue: 92)!
 
     /// The target app's on-screen window under `p`, else its frontmost normal window.
-    public static func windowID(pid: pid_t, at p: CGPoint) -> CGWindowID? {
+    public static func windowID(pid: pid_t, at p: CGPoint) -> CGWindowID? { window(pid: pid, at: p)?.id }
+
+    static func window(pid: pid_t, at p: CGPoint) -> (id: CGWindowID, bounds: CGRect)? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
-        var fallback: CGWindowID?
+        var fallback: (id: CGWindowID, bounds: CGRect)?
         for w in info {
             guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
                 let id = w[kCGWindowNumber as String] as? CGWindowID,
                 let b = w[kCGWindowBounds as String] as? [String: CGFloat]
             else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if r.contains(p) { return id }
-            if fallback == nil { fallback = id }
+            if r.contains(p) { return (id, r) }
+            if fallback == nil { fallback = (id, r) }
         }
         return fallback
+    }
+
+    /// kCGSEventWindowIDField: the window AppKit hands the event to.
+    static let eventWindow = CGEventField(rawValue: 51)!
+    private typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+    /// Not in the public headers, so looked up: nil if macOS ever drops it.
+    private static let setWindowLocation: SetWindowLocation? =
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation").map { unsafeBitCast($0, to: SetWindowLocation.self) }
+
+    /// Say which window an event is for and where in it. The window server
+    /// does this for real input; an event posted to a process skips it, and a
+    /// scroll without both reaches no view.
+    static func address(_ ev: CGEvent, to window: CGWindowID, bounds: CGRect, at p: CGPoint) {
+        for field in [eventWindow, windowUnderPointer, windowThatCanHandle] { ev.setIntegerValueField(field, value: Int64(window)) }
+        setWindowLocation?(ev, CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY))
     }
 
     func tag(_ ev: CGEvent, flags: UInt64) {
@@ -166,6 +183,9 @@ public final class CGEventPoster: EventPoster {
                 throw PostError.createFailed("scroll")
             }
             ev.location = point
+            if case .process(let pid) = target, let w = Self.window(pid: pid, at: point) {
+                Self.address(ev, to: w.id, bounds: w.bounds, at: point)
+            }
             tag(ev, flags: e.flags)
             deliver(ev, target)
         }

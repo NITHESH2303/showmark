@@ -12,8 +12,8 @@
                                   (ctrl+f, alt+left, alt+right, ctrl+r, ctrl+t, ctrl+z off macOS)
                                   all but undo only in a known browser (is_browser)
     quit | exit | close <app>  -> open "<app>" (so keys go to it), then press cmd+q, which asks.
-                                  Mac only, and only an app that is running; "quick <app>" too:
-                                  dictation often hears "quit" as "quick"
+                                  Mac only, and only an app that is running; "quick <app>",
+                                  "quite" and "fit" too: dictation hears "quit" as those
     press <key chord>          -> press <chord>
     click | double click | right click   -> at the pointer
     type <text>                -> type "<text>"
@@ -168,7 +168,7 @@ _REPEAT = re.compile(
 )
 
 
-_QUIT = re.compile(r"^(quit|exit|close|quick)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application))?$", re.I)
+_QUIT = re.compile(r"^(quit|exit|close|quick|quite|fit)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application))?$", re.I)
 _APP_PROCESS = re.compile(r"^(?:(?!\.app/).)*/([^/]+)\.app/Contents/MacOS/[^/]+$")
 _APP_FOLDERS = ("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities")
 

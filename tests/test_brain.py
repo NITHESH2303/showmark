@@ -525,6 +525,18 @@ def test_press_return_with_no_screen_change_gives_actionable_feedback():
     assert "Submit button" in provider.calls[1]["messages"][1].content
 
 
+def test_a_scroll_that_moves_nothing_is_said_so():
+    brain, provider, _, _ = _live(
+        ["scroll 640 400 0 500\n", 'done "read it"\n'],
+        decider=FakeDecider({"risk": 0, "step_done": 0.9}),
+        early_done_threshold=None,
+    )
+    result = asyncio.run(brain.run("summarize this page"))
+    told = provider.calls[1]["messages"][1].content
+    assert "Nothing moved after scroll 640 400 0 500" in told and "press pagedown" in told
+    assert result.status == "done"  # the end of a page does not move either
+
+
 def test_no_change_feedback_sends_no_extra_frames():
     """Public #624: the no-change note is text only; each turn still sends the
     model one screenshot, as on a turn whose action changed the screen."""

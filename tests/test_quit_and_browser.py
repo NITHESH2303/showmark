@@ -20,7 +20,7 @@ def match(text, platform="macos", **kw):
 
 
 @pytest.mark.parametrize(
-    "text", ["Quit calculator.", "quit the calculator", "Quick calculator.", "Quit the calculator app", "close Calculator", "exit calculator"]
+    "text", ["Quit calculator.", "quit the calculator", "Quick calculator.", "Quit the calculator app", "close Calculator", "exit calculator", "Fit calculator.", "Quite calculator"]
 )
 def test_quit_names_the_app(text):
     intent = match(text)
@@ -61,6 +61,7 @@ def test_the_model_is_told_about_browsers_pages_and_misheard_words():
     assert "app in front" in BACKGROUND_HINT
     assert 'open "https://' in BACKGROUND_HINT
     assert "scroll" in BACKGROUND_HINT and "misheard" in BACKGROUND_HINT
+    assert '"this page"' in BACKGROUND_HINT  # the whole page, also when they do not say "whole"
 
 
 def test_the_quit_box_comes_only_after_the_app_is_chosen(monkeypatch):
