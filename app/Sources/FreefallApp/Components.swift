@@ -71,11 +71,19 @@ struct ModeMenu: View {
 struct TaskGlyph: View {
     let task: TaskRecord
     var body: some View {
-        if task.state == "active" { StepGlyph(status: .active) } else if task.landed { StepGlyph(status: .done) } else {
+        let status = task.historyStatus
+        if status.glyph != .failed { StepGlyph(status: status.glyph) } else {
             Image(systemName: "minus").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.ink3)
                 .frame(width: 16, height: 16).background(Circle().fill(P.ink.opacity(0.07)))
-                .accessibilityLabel("Stopped")
+                .accessibilityLabel(status.label)
         }
+    }
+}
+
+extension AppState {
+    /// The mode pickers' binding: a change there is the user's pick (chooseMode).
+    var modePick: Binding<InputMode> {
+        Binding(get: { self.mode }, set: { self.chooseMode($0) })
     }
 }
 

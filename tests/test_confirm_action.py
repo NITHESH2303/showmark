@@ -12,7 +12,7 @@ from freefall.safety.killswitch import KillSwitch
 
 @pytest.mark.parametrize(
     "line, action",
-    [("press cmd+q", "quit"), ("press cmd+w", "close"), ("press cmd+shift+q", None), ("press cmd+delete", None)],
+    [("press cmd+q", "quit"), ("press cmd+w", "close"), ("press cmd+delete", None)],
 )
 def test_the_box_is_told_what_a_shortcut_does(line, action):
     async def go():
@@ -22,6 +22,15 @@ def test_the_box_is_told_what_a_shortcut_does(line, action):
             assert q.get("action") == action
             await send(ws, "confirm.reply", confirm_id=q["confirm_id"], approved=False)
             assert "denied" in (await work)[-1]
+
+    asyncio.run(go())
+
+
+def test_logging_out_is_refused_unless_the_request_asks_for_it():
+    async def go():
+        async with drive() as (_ws, s):
+            out = (await asyncio.wait_for(s.call("act", lines=["press cmd+shift+q"]), 10))[-1]
+            assert "log" in out.lower(), out
 
     asyncio.run(go())
 

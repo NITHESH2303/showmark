@@ -30,13 +30,17 @@ public enum InputReadiness {
         /// the capture stream within `framesSeenWindow`. ScreenCaptureKit
         /// delivers no frame without the grant, so this proves it works.
         public var screenFramesSeen: Bool
+        /// `CGPreflightListenEventAccess()`: Input Monitoring, which only
+        /// Drive and Live need (`problems(_:for:driveOrLive:)`).
+        public var inputMonitoring: Bool
 
         public init(screenRecording: Bool, accessibility: Bool, microphone: Microphone,
-                    screenFramesSeen: Bool = false) {
+                    screenFramesSeen: Bool = false, inputMonitoring: Bool = true) {
             self.screenRecording = screenRecording
             self.accessibility = accessibility
             self.microphone = microphone
             self.screenFramesSeen = screenFramesSeen
+            self.inputMonitoring = inputMonitoring
         }
 
         /// Screen Recording works: macOS says so, or a frame just proved it.
@@ -67,7 +71,7 @@ public enum InputReadiness {
     public static func screenRecording() -> Problem {
         Problem(id: "screen-recording", short: "Allow Screen Recording for Freefall",
                 full: "Freefall cannot see the screen: Screen Recording is off for Freefall. Open \(settings) > "
-                    + "Screen & System Audio Recording, turn on Freefall (not your terminal), then quit and reopen Freefall. "
+                    + "Screen & System Audio Recording, turn on \(Brand.systemName) (not your terminal), then quit and reopen \(Brand.name). "
                     + "If it is already on, remove Freefall with - and add this copy with +.")
     }
 
@@ -83,7 +87,7 @@ public enum InputReadiness {
         guard !off.isEmpty else { return nil }
         return "Already on for Freefall in System Settings? macOS can keep the entry of an older copy after an "
             + "update or a rebuild. In \(off.joined(separator: " and ")), select Freefall, remove it with -, "
-            + "add this copy with +, then quit and reopen Freefall."
+            + "add this copy with +, then quit and reopen \(Brand.name)."
     }
 
     /// `page` is where the switch is: on macOS 27.0 to 27.2 the permission is
@@ -114,24 +118,39 @@ public enum InputReadiness {
         }
     }
 
+    /// Drive and Live stop the moment you touch the mouse or keyboard, through
+    /// a listen-only input tap; macOS gives it no events without Input
+    /// Monitoring, so they refuse to start (public #2862, #2379).
+    public static func inputMonitoring() -> Problem {
+        Problem(id: "input-monitoring", short: "Allow Input Monitoring for Drive",
+                full: driveNeedsInputMonitoring + ": \(Brand.name) must notice when you touch the mouse or keyboard, to stop "
+                    + "at once. Open \(settings) > Input Monitoring, turn on \(Brand.systemName) (not your terminal), then quit and "
+                    + "reopen \(Brand.name). Do it for me works without it.")
+    }
+
+    /// The reason a Drive session gives when its input tap cannot start.
+    public static let driveNeedsInputMonitoring = "Drive requires Input Monitoring"
+
     /// Every problem for this input, most basic first. Screen Recording and
     /// Accessibility matter in every mode: without Accessibility, frames are
     /// held (password fields cannot be hidden), so the model sees nothing.
-    public static func problems(_ p: Permissions, for input: Input,
+    /// Input Monitoring only for Drive and Live (`driveOrLive`).
+    public static func problems(_ p: Permissions, for input: Input, driveOrLive: Bool = false,
                                 controlName: String = ControlPermission.name(),
                                 page: String = ControlPermission.page()) -> [Problem] {
         var out: [Problem] = []
         if input == .spoken, let mic = microphone(p.microphone) { out.append(mic) }
         if !p.screenRecordingWorks { out.append(screenRecording()) }
         if !p.accessibility { out.append(accessibility(controlName: controlName, page: page)) }
+        if driveOrLive && !p.inputMonitoring { out.append(inputMonitoring()) }
         return out
     }
 
     /// The problem that stops this request, nil when it can go.
-    public static func blocking(_ p: Permissions, for input: Input,
+    public static func blocking(_ p: Permissions, for input: Input, driveOrLive: Bool = false,
                                 controlName: String = ControlPermission.name(),
                                 page: String = ControlPermission.page()) -> Problem? {
-        problems(p, for: input, controlName: controlName, page: page).first
+        problems(p, for: input, driveOrLive: driveOrLive, controlName: controlName, page: page).first
     }
 
     // MARK: - Status file for `freefall-client doctor`

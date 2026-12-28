@@ -1,25 +1,35 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
 
-@Test func guideChoosesAnElementTargetWithoutWideningPrivateScope() {
-    var cfg = SessionConfig()
-    func target(_ bundle: String?, own: Bool = false) -> String? {
-        ClientSession.elementTarget(config: cfg, frontBundle: bundle, frontName: nil, ownApp: own)
-    }
-
-    #expect(target("com.apple.finder") == nil)
-    cfg.mode = .guide
-    #expect(target("com.apple.finder") == "com.apple.finder")
-    #expect(target("ai.freefall.app", own: true) == nil)
-    #expect(target("com.1password.1password") == nil)
-    cfg.captureMode = .app
-    #expect(target("com.apple.finder") == nil)
-    cfg.targetApp = "FixtureApp"
-    #expect(target("com.apple.finder") == "FixtureApp")
-}
 @testable import FreefallClient
 @testable import FreefallCore
+
+@Test func explainNeverReadsAPasswordManagersTable() throws {
+    let app = try #require(NSWorkspace.shared.runningApplications.first)
+    func hidden(_ mode: InputMode, _ bundle: String) -> Bool {
+        var cfg = SessionConfig()
+        cfg.mode = mode
+        cfg.capture.hidePasswordManagers = false
+        let s = ClientSession(config: cfg)
+        s.tableSourceBundle = { _ in bundle }
+        s.tableSourceShowing = { _ in PasswordManagers.Showing(front: true) }
+        return s.sourceHidden(app)
+    }
+    #expect(hidden(.guide, "com.1password.1password"))
+    #expect(!hidden(.guide, "com.apple.finder"))
+}
+
+@Test func explainKeepsPrivateScopeAndWholeScreenTablesApart() {
+    var cfg = SessionConfig()
+    cfg.mode = .guide
+    #expect(ClientSession(config: cfg).screenTables)
+    cfg.captureMode = .app
+    #expect(!ClientSession(config: cfg).screenTables)
+    cfg.targetApp = "FixtureApp"
+    #expect(!ClientSession(config: cfg).screenTables)
+}
 
 @Test func onlyExplainSendsLargerPictures() {
     func edge(_ mode: InputMode) -> Int {
@@ -209,6 +219,33 @@ final class FakeSink: PCMSink {
 
     func sayEnvelope(_ text: String) -> Envelope { Envelope(type: EventType.say, ts: 0, data: ["text": .string(text)]) }
 
+    /// v0.4.0 does not speak back: a say line, in every mode, only shows its bubble.
+    @MainActor @Test(.enabled(if: !Freefall.voiceOutput)) func sayLinesOnlyShowTheirBubble() {
+        #expect(!Freefall.voiceOutput)
+        for mode: InputMode in [.dryRun, .background, .guide] {
+            var cfg = SessionConfig()
+            cfg.mode = mode
+            cfg.speech = SpeechSettings(enabled: true, engine: .openai)  // spoken replies asked for, with a key
+            var keyReads = 0
+            cfg.speechKey = { keyReads += 1; return "k" }
+            let overlay = OverlayController()  // never shown
+            let s = ClientSession(config: cfg, overlay: overlay)
+            #expect(s.speaker == nil, "no speaker is made, mode \(mode)")
+            let fake = FakeSpeech()
+            s.speaker = fake  // even one put in place is never used
+            var said: [String] = []
+            s.events.say = { said.append($0) }
+            s.handle(sayEnvelope("Search is the field at the top."))
+            #expect(overlay.model.bubble?.text == "Search is the field at the top.", "mode \(mode)")
+            s.handle(sayEnvelope("Then press Search."))
+            #expect(overlay.model.bubble?.text == "Then press Search.", "mode \(mode)")
+            #expect(said == ["Search is the field at the top.", "Then press Search."], "mode \(mode)")
+            #expect(fake.spoken.isEmpty, "mode \(mode)")
+            #expect(keyReads == 0, "the OpenAI key is never read for a voice, mode \(mode)")
+            #expect(s.capabilities.contains("say.stream"), "the bubble still streams, mode \(mode)")
+        }
+    }
+
     @MainActor @Test func sayLinesAreSpokenInDryRunAndBackgroundWithoutACloudKey() {
         for mode: InputMode in [.dryRun, .background, .guide] {
             var cfg = SessionConfig()
@@ -241,6 +278,20 @@ final class FakeSink: PCMSink {
         #expect(ClientSession(config: SessionConfig()).speaker == nil)
     }
 
+    /// The speech engines themselves, used only when `Freefall.voiceOutput` is on.
+    @MainActor @Test func speechEnginesForSettings() {
+        // Voice off, and default settings (spoken replies are opt-in): no engine at all.
+        #expect(Speech.make(SpeechSettings(enabled: false), openAIKey: { "k" }) == nil)
+        #expect(Speech.make(SpeechSettings(), openAIKey: { "k" }) == nil)
+        #expect(!SpeechSettings().enabled)
+        // Turned on: the on-device voice, or the cloud voice with a key.
+        #expect(Speech.make(SpeechSettings(enabled: true), openAIKey: { "k" }) is SystemSpeech)
+        #expect(Speech.make(SpeechSettings(enabled: true, engine: .openai), openAIKey: { "  " }) is SystemSpeech)
+        #expect(Speech.make(SpeechSettings(enabled: true, engine: .openai, voice: "nova"), openAIKey: { "k" }) is OpenAISpeech)
+        // freefall-client and other configs without speech stay silent.
+        #expect(ClientSession(config: SessionConfig()).speaker == nil)
+    }
+
     @MainActor @Test func liveSessionsDoNotDoubleSpeak() throws {
         let s = ClientSession(config: SessionConfig())
         let fake = FakeSpeech()
@@ -253,13 +304,19 @@ final class FakeSink: PCMSink {
     // MARK: Cloud voice, streamed
 
     /// A fetch that yields `chunks` one by one, waiting `gap` between them.
-    static func slowFetch(_ chunks: [Data], gap: UInt64 = 40_000_000, requests: Box<[URLRequest]>) -> OpenAISpeech.Fetch {
+    /// With `open`, it holds everything after the first chunk until the test
+    /// sets `open.value`: the test sees the stream half done on any runner.
+    static func slowFetch(_ chunks: [Data], gap: UInt64 = 40_000_000, requests: Box<[URLRequest]>,
+                          open: Box<Bool>? = nil) -> OpenAISpeech.Fetch {
         { req in
             requests.value.append(req)
             return AsyncThrowingStream { c in
                 let t = Task {
-                    for ch in chunks {
+                    for (i, ch) in chunks.enumerated() {
                         try? await Task.sleep(nanoseconds: gap)
+                        if i > 0, let open {
+                            while !open.value && !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
+                        }
                         if Task.isCancelled { break }
                         c.yield(ch)
                     }
@@ -272,7 +329,9 @@ final class FakeSink: PCMSink {
 
     final class Box<T> { var value: T; init(_ v: T) { value = v } }
 
-    func waitUntil(_ cond: () -> Bool, timeout: Double = 2) async {
+    /// Only a guard against a hang: it ends as soon as `cond` holds, so a
+    /// loaded runner makes a test slower, never red.
+    func waitUntil(_ cond: () -> Bool, timeout: Double = GuideTests.lineEndTimeout) async {
         let end = Date().addingTimeInterval(timeout)
         while !cond() && Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
@@ -303,13 +362,16 @@ final class FakeSink: PCMSink {
     @Test func cloudVoiceStreamsAndStartsOnTheFirstChunk() async throws {
         let sink = FakeSink()
         let reqs = Box<[URLRequest]>([])
+        let open = Box(false)
         let chunk = Data(repeating: 1, count: 4_800)
         let tts = OpenAISpeech(key: "sk-test-123", voice: "nova", rate: 0.5, sink: sink,
-                               fetch: Self.slowFetch([chunk, chunk, chunk, Data([1, 2, 3])], requests: reqs))
+                               fetch: Self.slowFetch([chunk, chunk, chunk, Data([1, 2, 3])], requests: reqs, open: open))
         tts.speak("Search is at the top.")
         await waitUntil { !sink.chunks.isEmpty }
-        // Playing before the stream is done: only the first chunk so far.
+        // Playing before the stream is done: the fetch holds the rest until
+        // `open`, so only the first chunk so far, however slow the runner.
         #expect(sink.chunks.count < 4)
+        open.value = true
         await waitUntil { sink.chunks.count == 4 }
         #expect(sink.chunks.map(\.count) == [4_800, 4_800, 4_800, 2])  // the odd tail byte is dropped
         let req = try #require(reqs.value.first)

@@ -61,7 +61,7 @@ import Testing
         let display = DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1440, heightPt: 900, scale: 2)
         let panel = SelectionOverlayPanel(display: display, mainHeight: 900)
         #expect(panel.sharingType == .none)
-        #expect(panel.level == .screenSaver)
+        #expect(panel.level.rawValue == NSWindow.Level.screenSaver.rawValue + 1)
         #expect(panel.collectionBehavior.contains(.canJoinAllSpaces))
         #expect(panel.collectionBehavior.contains(.fullScreenAuxiliary))
         #expect(panel.collectionBehavior.contains(.ignoresCycle))

@@ -1,4 +1,5 @@
 import Foundation
+import FreefallClient
 import FreefallCore
 import Testing
 @testable import FreefallApp
@@ -54,6 +55,20 @@ import Testing
 }
 
 @MainActor
+@Test(.enabled(if: !Freefall.voiceOutput)) func spokenRepliesStayOffEvenForSomeoneWhoTurnedThemOn() {
+    let suite = "ai.freefall.app.voice-default-tests"
+    guard let store = UserDefaults(suiteName: suite) else { return }
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    store.set("OpenAI", forKey: "provider")  // an install from before, never touched voice
+    #expect(!AppState(store: store).voiceOn)
+    store.set(true, forKey: "voiceOn")  // turned on in an earlier version: this one does not speak back
+    let state = AppState(store: store)
+    #expect(!Freefall.voiceOutput && !state.voiceOn)
+    #expect(state.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speech == nil, "no speech settings reach the session")
+}
+
+@MainActor
 @Test func spokenRepliesStayOffForUpgradingUsersAndKeepAnExplicitChoice() {
     let suite = "ai.freefall.app.voice-default-tests"
     guard let store = UserDefaults(suiteName: suite) else { return }
@@ -63,6 +78,22 @@ import Testing
     #expect(!AppState(store: store).voiceOn)
     store.set(true, forKey: "voiceOn")  // someone who turned it on keeps it
     #expect(AppState(store: store).voiceOn)
+}
+
+/// Live replies in text: its model's voice is never asked for, whatever was saved.
+@MainActor
+@Test(.enabled(if: !Freefall.voiceOutput)) func liveNeverAsksForItsVoice() {
+    let suite = "ai.freefall.app.live-voice-default-tests"
+    guard let store = UserDefaults(suiteName: suite) else { return }
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    #expect(!AppState(store: store).liveVoice)
+    store.set(true, forKey: "voiceOn")
+    let on = AppState(store: store)
+    #expect(!on.liveVoice)
+    on.voiceOn = true  // set directly, as an old Settings binding would
+    #expect(!on.liveVoice)
+    #expect(!on.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speakLive)
 }
 
 /// The Live model's voice follows Speak replies: off by default, on only for

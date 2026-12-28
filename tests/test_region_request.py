@@ -83,7 +83,7 @@ def test_region_request_sends_only_crop_with_no_full_screen_frame(monkeypatch):
                     modes=["dry-run", "guide"],
                     capabilities=["draw"],
                 )
-                await until(ws, "session.created", brain="freefall/0.2")
+                await until(ws, "session.created", brain="freefall/0.3.1")
                 await until(ws, "computer.label.updated", label="Listening")
                 s = next(iter(hub.sessions))
                 # No full-screen frame was ever sent to this session.

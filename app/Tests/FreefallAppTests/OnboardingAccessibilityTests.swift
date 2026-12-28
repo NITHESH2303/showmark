@@ -83,7 +83,7 @@ let expectedLabels: [OnboardingStep: [String]] = [
     .share: ["Step 1 of 3: AI, what is sent", "What is sent, and to whom", "\(Brand.name) sends your screen",
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
     .permissions: ["Step 2 of 3: Permissions", "Let \(Brand.name) see, hear and act", "\(ControlPermission.name()): ", "Screen Recording: ",
-                   "Microphone: ", "Back", "Continue"],
+                   "Microphone: ", "Input Monitoring: ", "Back", "Continue"],
     .voice: ["Step 3 of 3: Voice", "Talk to it", "to talk, in any app", "Speech to text", "Download Parakeet v3",
              "Cloud speech to text", "Also speak replies", "Reply voice: On this Mac", "Reply voice: OpenAI",
              "Play a test reply", "Skip", "Continue"],
@@ -91,6 +91,17 @@ let expectedLabels: [OnboardingStep: [String]] = [
                 "Mode: Explain", "Press Escape twice to stop everything", "asks first", "to open \(Brand.name) from any app",
                 "Open \(Brand.name) at login", "Remember my recent tasks", "Back", "Done"],
 ]
+
+/// Freefall does not speak back in this version: no output-voice control on the Voice step.
+@MainActor
+@Test(.enabled(if: !Freefall.voiceOutput)) func theVoiceStepOffersNoSpokenReplies() async {
+    let state = onboardingState()
+    state.voiceOn = true  // even a saved "on" shows nothing
+    let labels = await spoken(.voice, state).map(\.label)
+    for gone in ["Also speak replies", "Reply voice", "Play a test reply"] {
+        #expect(!labels.contains { $0.contains(gone) }, "still labelled \"\(gone)\"")
+    }
+}
 
 @MainActor
 @Test func everyOnboardingScreenGivesVoiceOverLabelsAndHints() async {

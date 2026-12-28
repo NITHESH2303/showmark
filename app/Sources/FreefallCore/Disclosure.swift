@@ -232,12 +232,12 @@ public enum Disclosure {
         let searchNotice = company.map { " Web lookup sends short search phrases to \($0). Your screen is shared only with your model and its configured services. See the exact phrase in History." } ?? ""
         let when = onRequest ? "when you ask a question" : "while it is running"
         guard !recipients.isEmpty else {
-            let base = "\(Brand.name) reads your screen, your voice and the text of the app you are using on this Mac only, \(when)."
+            let base = "\(Brand.name) reads your screen, plus the text and controls of the app you ask \(Brand.name) to use, even when another window covers it, and your voice, on this Mac only, \(when)."
             return base + (memoryOn ? " " + memoryLocal : "") + searchNotice
         }
         let base = voiceLocal
-            ? "\(Brand.name) sends your screen and the text of the app you are using to \(list(recipients)), \(when). Your voice stays on this Mac."
-            : "\(Brand.name) sends your screen, your voice and the text of the app you are using to \(list(recipients)), \(when)."
+            ? "\(Brand.name) sends your screen, plus the text and controls of the app you ask \(Brand.name) to use, even when another window covers it, to \(list(recipients)), \(when). Your voice stays on this Mac."
+            : "\(Brand.name) sends your screen, plus the text and controls of the app you ask \(Brand.name) to use, even when another window covers it, and your voice, to \(list(recipients)), \(when)."
         return base + (memoryOn ? " " + memorySent : "") + searchNotice
     }
 
@@ -286,10 +286,28 @@ public enum Disclosure {
     /// they accepted (nil before the first acceptance). Turning Live on or
     /// switching the model can add a company; nothing goes to it until the
     /// user accepts a disclosure that names it.
+    /// What the disclosure's text covers, as a version. 1: the screen and the
+    /// voice. 2: also the text and controls of the app you ask Freefall to
+    /// use, even when another window covers it (whole-screen element tables).
+    /// An acceptance of an older scope is asked once more; until the new one
+    /// is accepted no covered-window text is sent.
+    public static let consentScope = 2
+
     public struct Consent: Equatable, Sendable {
         public private(set) var accepted: Set<String>?
+        /// The disclosure scope the user accepted (`consentScope` for an acceptance made now).
+        public private(set) var scope: Int
 
-        public init(accepted: Set<String>? = nil) { self.accepted = accepted }
+        public init(accepted: Set<String>? = nil, scope: Int = Disclosure.consentScope) {
+            self.accepted = accepted
+            self.scope = scope
+        }
+
+        /// Accepted, and the acceptance covers what the disclosure says now.
+        public var coversScope: Bool { accepted != nil && scope >= Disclosure.consentScope }
+
+        /// Accepted before the disclosure's scope widened: asked once more.
+        public var acceptedNarrowerScope: Bool { accepted != nil && scope < Disclosure.consentScope }
 
         /// Companies in `recipients` not accepted yet (all of them before the
         /// first acceptance), in the order given.
@@ -307,6 +325,7 @@ public enum Disclosure {
         /// "I understand": the accepted set grows to include `recipients`.
         public mutating func accept(_ recipients: [String]) {
             accepted = (accepted ?? []).union(recipients)
+            scope = Disclosure.consentScope  // the text shown now
         }
 
         /// The stored form (sorted names), nil before the first acceptance.
@@ -314,10 +333,12 @@ public enum Disclosure {
 
         /// From UserDefaults. `legacyAccepted` is the old plain flag: an
         /// install that accepted before the set existed agreed to what that
-        /// screen named, `legacyRecipients`.
-        public static func load(stored: [String]?, legacyAccepted: Bool, legacyRecipients: () -> [String]) -> Consent {
-            if let stored { return Consent(accepted: Set(stored)) }
-            return legacyAccepted ? Consent(accepted: Set(legacyRecipients())) : Consent()
+        /// screen named, `legacyRecipients`. `scope` is the stored scope; an
+        /// acceptance stored before scopes existed is scope 1.
+        public static func load(stored: [String]?, legacyAccepted: Bool, legacyRecipients: () -> [String],
+                                scope: Int? = nil) -> Consent {
+            if let stored { return Consent(accepted: Set(stored), scope: scope ?? 1) }
+            return legacyAccepted ? Consent(accepted: Set(legacyRecipients()), scope: 1) : Consent()
         }
     }
 

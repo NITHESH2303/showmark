@@ -248,6 +248,17 @@ public struct FrameHistory: Sendable {
                 let hit = p.x + radius >= a[0] && p.x - radius <= a[0] + a[2] && p.y + radius >= a[1] && p.y - radius <= a[1] + a[3]
                 if hit { return true }
             }
+            // A list that scrolled by one row can leave identical controls (a
+            // column of checkboxes) unchanged while the labels beside them
+            // move. So a change in the target's own row or column counts when
+            // the box around all the changes also covers the target.
+            guard areas.count > 1 else { continue }
+            guard r.count == 4 else { return true }
+            let inBox = p.x + radius >= r[0] && p.x - radius <= r[0] + r[2] && p.y + radius >= r[1] && p.y - radius <= r[1] + r[3]
+            let aligned = areas.contains { a in
+                (p.x + radius >= a[0] && p.x - radius <= a[0] + a[2]) || (p.y + radius >= a[1] && p.y - radius <= a[1] + a[3])
+            }
+            if inBox && aligned { return true }
         }
         return false
     }

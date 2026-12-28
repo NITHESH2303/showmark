@@ -14,7 +14,9 @@ public final class SelectionOverlayPanel: NSPanel {
         self.display = display
         let frame = OverlayGeometry.appKitFrame(of: display, mainHeight: mainHeight)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        level = .screenSaver
+        // One above the click-through overlays: this panel takes clicks, so the
+        // brain must not look through it (OVERLAY_LAYERS in act/focus.py).
+        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false

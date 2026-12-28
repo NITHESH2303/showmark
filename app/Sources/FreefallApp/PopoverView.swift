@@ -232,7 +232,7 @@ struct PopoverView: View {
     /// Under the field: what it may do, and the talk shortcut.
     var controls: some View {
         HStack(spacing: 6) {
-            ModeMenu(mode: $state.mode, driveAllowed: state.driveConsent)
+            ModeMenu(mode: state.modePick, driveAllowed: state.driveConsent)
             Spacer(minLength: 4)
             HStack(spacing: 5) {
                 Text("Hold").font(T.caption).foregroundStyle(P.ink2)
@@ -406,6 +406,7 @@ struct PopoverView: View {
                 }
                 .frame(height: 26)
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(t.historyStatus.label)
             }
         }
     }
@@ -414,8 +415,14 @@ struct PopoverView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: state.captureMode == .app ? "lock.fill" : "eye").font(.system(size: 9.5, weight: .semibold))
                 .foregroundStyle(state.menuBarActivity.isActive ? P.canopy : P.ink3)
-            Text(state.status == .connected ? state.sendingText : "Nothing is being sent")
-                .font(T.caption).foregroundStyle(P.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state.status == .connected ? state.sendingText : "Nothing is being sent")
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if let remote = state.connectedRemoteNote {
+                    Text(remote).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(T.caption).foregroundStyle(P.ink2)
             Spacer(minLength: 8)
             Button("Quit") { NSApp.terminate(nil) }.buttonStyle(LinkButton(color: P.ink3))
         }

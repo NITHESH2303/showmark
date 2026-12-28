@@ -20,6 +20,9 @@ public struct FrameGate {
     /// nil when unknown (first frame, or too scattered to list): then only
     /// that box says where.
     public private(set) var changedRects: [[Int]]?
+    // Range seen in each cell since that cell was last reported.
+    private var low: [UInt8] = []
+    private var high: [UInt8] = []
 
     public init(threshold: Int = 6) { self.threshold = threshold }
 
@@ -42,23 +45,44 @@ public struct FrameGate {
     /// Feed a grid; returns nil when unchanged, else the changed rect
     /// `[x, y, w, h]` in a `width` x `height` frame.
     public mutating func feed(_ grid: [UInt8], width: Int, height: Int) -> [Int]? {
-        guard let prev = last, prev.count == grid.count else {
+        guard grid.count == Self.rows * Self.cols else {
+            reset()
+            return [0, 0, width, height]
+        }
+        guard last != nil else {
             last = grid
+            low = grid
+            high = grid
             changedRects = nil
             return [0, 0, width, height]
         }
+        // Every last-reported sample is already inside its cell's range.
+        // An identical grid cannot extend that range. Keep unreported
+        // excursions intact in case the next frame reverses direction.
+        if grid == last {
+            changedRects = []
+            return nil
+        }
         var box: Cells?
         var changed = [Bool](repeating: false, count: grid.count)
-        for i in 0..<grid.count where abs(Int(grid[i]) - Int(prev[i])) > threshold {
-            changed[i] = true
-            box = Cells(i).joined(box)
+        for i in 0..<grid.count {
+            let v = grid[i]
+            // A fade or a reversal can span the threshold even if each
+            // sample is close to the original value.
+            if Int(v) - Int(low[i]) > threshold || Int(high[i]) - Int(v) > threshold {
+                low[i] = v
+                high[i] = v
+                changed[i] = true
+                box = Cells(i).joined(box)
+            } else {
+                low[i] = min(low[i], v)
+                high[i] = max(high[i], v)
+            }
         }
         guard let box else {
             changedRects = []
             return nil
         }
-        // Keep the baseline until a change is reported so successive small
-        // updates can accumulate instead of disappearing into heartbeats.
         last = grid
         let cw = Double(width) / Double(Self.cols), rh = Double(height) / Double(Self.rows)
         func rect(_ b: Cells) -> [Int] {
@@ -115,6 +139,8 @@ public struct FrameGate {
 
     public mutating func reset() {
         last = nil
+        low = []
+        high = []
         changedRects = nil
     }
 }

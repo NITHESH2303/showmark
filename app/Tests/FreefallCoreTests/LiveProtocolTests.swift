@@ -76,7 +76,8 @@ import Testing
 
     @Test func sessionCreateAdvertisesLiveCapabilities() throws {
         let c = SessionCreate(displays: [], mode: .background, inputBackend: "pid-events")
-        #expect(c.capabilities == ["ax.query", "ax.elements", "live", "voice.out"])
+        // focus.bundle: focus reports name their app
+        #expect(c.capabilities == ["ax.query", "ax.elements", "live", "focus.bundle", "voice.out"])
     }
 
     @Test func voiceFramesRoundTrip() throws {

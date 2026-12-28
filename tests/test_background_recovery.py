@@ -26,6 +26,7 @@ from brain_host import as_brain_host
 from test_server import ack, client, send, until
 
 import base64
+import os
 from io import BytesIO
 
 from PIL import Image
@@ -47,7 +48,9 @@ def planner(monkeypatch, turns, seen):
         "OPENROUTER_API_KEY", "test-key"
     )  # stand-in planner: no real key, but a task's start checks that one is set (missing_key)
     # Verify a scripted done without ending a recovery turn early.
-    monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
+    # A test that set its own answers keeps them.
+    if "FREEFALL_FAKE_ANSWERS" not in os.environ:
+        monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", '{"step_done": 0.7}')
 
 
 async def refuse(ws, c, error):
@@ -85,6 +88,7 @@ def test_no_target_app_in_background_is_feedback_and_the_planner_recovers(monkey
     assert "press cmd+l did not run (no_target_app)" in feedback and 'open "App name"' in feedback
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_background_focus_refusal_reaches_the_planner_with_its_reason(monkeypatch):
     # #747: the Windows and Linux clients refuse a focus line (or a press on a
     # text field) in Background mode, since focusing would pull the app to the
@@ -123,6 +127,7 @@ def test_background_focus_refusal_reaches_the_planner_with_its_reason(monkeypatc
         (["click 10 10", "press cmd+space"], ["click 10 10"]),
     ],
 )
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_refusal_gets_a_retry_even_if_early_step_done_would_pass(monkeypatch, first, sent):
     as_brain_host(monkeypatch, "macos")
     # The verifier sees only the screen. Even a confident guess cannot undo a
