@@ -19,6 +19,8 @@ public struct CapturedFrame: Sendable {
     /// `Mapping` works unchanged.
     public var display: DisplayGeometry
     public var changedRect: [Int]?
+    /// The separate areas inside `changedRect` that changed; nil when unknown.
+    public var changedRects: [[Int]]? = nil
     public var cropped = false
     /// Target-app capture: how many of the app's windows the frame shows.
     public var windows: Int?
@@ -779,8 +781,10 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         let ts = clock.now()
         lastSent = ts
         framesSent += 1
+        // A heartbeat (empty box) repeats the picture: the gate's areas are of an earlier frame.
+        let areas = changed?.isEmpty == false ? gate.changedRects : nil
         onFrame(CapturedFrame(jpeg: jpeg, seq: seq, ts: ts, width: width, height: height, display: area, changedRect: changed,
-                              cropped: area != fullDisplay, windows: windows, captured: captured))
+                              changedRects: areas, cropped: area != fullDisplay, windows: windows, captured: captured))
     }
 
     static func jpeg(_ pb: CVPixelBuffer, quality: Double, context: CIContext) -> Data? {

@@ -207,6 +207,9 @@ public struct FrameHistory: Sendable {
         public var seq: UInt32
         public var ts: Double
         public var changedRect: [Int]?
+        /// The separate areas that changed, when the capturer knows them;
+        /// `changedRect` is the box around them.
+        public var changedRects: [[Int]]?
     }
 
     public var staleMs: Double
@@ -218,16 +221,16 @@ public struct FrameHistory: Sendable {
         self.capacity = capacity
     }
 
-    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?) {
-        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect))
+    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?, changedRects: [[Int]]? = nil) {
+        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect, changedRects: changedRects))
         if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 
     public var latest: Entry? { entries.last }
 
     /// True when the command written against `seq` should be dropped. `point`
-    /// is the command's target in frame pixels; when given, only changes that
-    /// touch a small box around it count.
+    /// is the command's target in frame pixels; when given, only changed areas
+    /// that touch a small box around it count.
     public func isStale(seq: UInt32?, now: Double, point: (x: Int, y: Int)? = nil, radius: Int = 48) -> Bool {
         guard let seq, let base = entries.first(where: { $0.seq == seq }) else { return false }
         guard (now - base.ts) * 1000 > staleMs else { return false }
@@ -237,9 +240,14 @@ public struct FrameHistory: Sendable {
         for e in later {
             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
-            guard r.count == 4 else { return true }
-            let hit = p.x + radius >= r[0] && p.x - radius <= r[0] + r[2] && p.y + radius >= r[1] && p.y - radius <= r[1] + r[3]
-            if hit { return true }
+            // Each area by itself: the box around two far corners also covers
+            // everything between them. Only without areas does the box decide.
+            let areas = e.changedRects.flatMap { $0.isEmpty ? nil : $0 } ?? [r]
+            for a in areas {
+                guard a.count == 4 else { return true }
+                let hit = p.x + radius >= a[0] && p.x - radius <= a[0] + a[2] && p.y + radius >= a[1] && p.y - radius <= a[1] + a[3]
+                if hit { return true }
+            }
         }
         return false
     }
