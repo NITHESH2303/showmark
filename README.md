@@ -13,7 +13,9 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/NITHESH2303/showmark/releases/latest/download/Showmark.dmg"><b>Download for Mac</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#your-first-five-minutes"><b>First steps</b></a> &nbsp;·&nbsp;
   <a href="#use-it"><b>Use it</b></a> &nbsp;·&nbsp;
   <a href="#pick-your-ai"><b>Pick your AI</b></a> &nbsp;·&nbsp;
   <a href="#your-privacy"><b>Privacy</b></a> &nbsp;·&nbsp;
@@ -51,22 +53,43 @@ Stuck on a page, an error or a setting? Ask Showmark. It circles the right spot 
 
 ## Install
 
-There is no ready-made download yet, so your Mac builds it. You need an Apple silicon Mac with macOS 14 or later, Python 3.12 or 3.13, and Apple's Command Line Tools with Swift 6 (`xcode-select --install`).
+You need an **Apple silicon Mac** (M1 or newer) with **macOS 14 or later**. Everything else is inside the download.
 
-```bash
-git clone https://github.com/NITHESH2303/showmark.git
-cd showmark
-make app     # build it
-make open    # open it
-```
+1. **[Download Showmark.dmg](https://github.com/NITHESH2303/showmark/releases/latest/download/Showmark.dmg)** (73 MB), open it, and drag Showmark to Applications.
+2. Open Showmark. **macOS blocks it the first time.** Close the warning, but don't move the app to the Trash.
+3. Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
 
-The app then helps you pick an AI and turn on the Mac permissions it needs. If something is wrong, `make doctor` tells you what and how to fix it.
+You see that warning because Showmark is free and not signed with a paid Apple developer account, so Apple has not checked it. Click Open Anyway only if you trust this project. The code is all here, and you can [build it yourself](#build-it-yourself) instead.
 
-**To update:** `git pull`, then `make app`.
+## Your first five minutes
+
+The app walks you through these steps when it opens.
+
+1. **Choose your AI.** Use an account you already have ([which one?](#pick-your-ai)). None yet? Pick **Just looking? Use the Demo model** to look around. The demo is scripted, so it doesn't answer real questions.
+2. **Read what is sent, and to whom.** Nothing leaves your Mac until you agree.
+3. **Turn on the permissions.** Each button opens the right page in System Settings. If macOS asks to quit and reopen the app, do it. Setup continues where you left off.
+
+   | Permission | Why |
+   | --- | --- |
+   | Screen Recording | To see what you ask about |
+   | Accessibility (**System & App Protection Override** on macOS 27.3 or later) | To click and type for you |
+   | Microphone | Only if you want to talk |
+
+4. **Ask your first question.** Open any web page, click the pen in your menu bar, and choose **Explain what is on my screen**.
+
+### If something goes wrong
+
+| You see | Try this |
+| --- | --- |
+| "Showmark" can't be opened | Step 3 of [Install](#install). The button shows for about an hour after you try to open the app |
+| It can't see your screen | Turn on Showmark under **Privacy & Security > Screen Recording**, then quit and reopen it |
+| No answer, or a sign-in or key error | Check your AI in **Settings > Models** |
+| macOS asks for permissions again after an update | Turn them on again. This happens because the app isn't signed |
+| A mark is in the wrong place, or anything else | [Tell me what happened](https://github.com/NITHESH2303/showmark/issues/new/choose). A screenshot helps, but hide anything private first |
 
 ## Use it
 
-1. Click the pen in your menu bar, or hold <kbd>Control</kbd> + <kbd>Space</kbd> and talk.
+1. Click the pen in your menu bar and type, or hold <kbd>Control</kbd> + <kbd>Space</kbd> and talk.
 2. Ask about what you see.
 3. Read the marks and the answer. Press **Do it for me** if you want it done.
 
@@ -81,7 +104,7 @@ The app then helps you pick an AI and turn on the Mac permissions it needs. If s
 
 | Choice | What you need |
 | --- | --- |
-| ChatGPT plan | The Codex command-line app, signed in to your plan |
+| ChatGPT plan | [OpenAI's Codex command-line app](https://github.com/openai/codex). Install it, then press **Sign in with ChatGPT** in Showmark. No API key needed |
 | OpenAI, Anthropic, Google Gemini, OpenRouter | An API key |
 | On your Mac | [Ollama](https://ollama.com) with a model that can see pictures |
 
@@ -100,12 +123,25 @@ More detail is in [SECURITY.md](SECURITY.md).
 
 - **Do it for me** is a beta. It can miss, and it often cannot check its own work, so it ends with "Done. Please check it."
 - It works on Apple silicon Macs only.
-- There are no automatic updates yet.
+- There are no automatic updates yet. To update, download the new version and replace the old one.
 - Do not run it at the same time as Freefall: the two share saved data and keys.
+
+## Build it yourself
+
+You need Python 3.12 or 3.13 and Apple's Command Line Tools with Swift 6 (`xcode-select --install`).
+
+```bash
+git clone https://github.com/NITHESH2303/showmark.git
+cd showmark
+make app     # build it
+make open    # open it
+```
+
+If something is wrong, `make doctor` tells you what and how to fix it. To update, run `git pull`, then `make app`.
 
 ## Help out
 
-Found a problem or have an idea? [Open an issue](https://github.com/NITHESH2303/showmark/issues). To change the code, read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Found a problem or have an idea? [Open an issue](https://github.com/NITHESH2303/showmark/issues/new/choose). To change the code, read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Credits and license
 

@@ -14,6 +14,8 @@ Ask about anything on your screen. Showmark marks it and explains it.
 
 This build is not signed with an Apple Developer ID and is not notarized, so macOS blocks it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Only do this if you trust this source.
 
+**New here?** Follow [your first five minutes](https://github.com/NITHESH2303/showmark#your-first-five-minutes).
+
 **Or build it yourself:**
 
 ```bash
