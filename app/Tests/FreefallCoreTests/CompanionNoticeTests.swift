@@ -38,11 +38,12 @@ import Testing
     @Test func aTaskThatCouldNotBeCheckedSaysSoInPlainWords() {
         for why in ["model said done but step_done was inconclusive (p=0.5)", "model said done but step_done returned no verdict"] {
             let n = CompanionNotice.error(code: "unverified", message: "Task ended without verification: " + why)
-            #expect(n.short == "Done, but I could not confirm it")
-            #expect(n.full == "Done, but I could not confirm it. Please check the result yourself.")
+            #expect(n.short == "Done. Please check it.")
+            #expect(n.full == "Done. Please check it.")
         }
         let shown = "Task ended without verification: model said done but step_done p=0.20 < 0.5"
         #expect(CompanionNotice.error(code: "unverified", message: shown).full == shown)  // the checker did see a problem
+        #expect(CompanionNotice.error(code: "unverified", message: shown).short == "Done, but I could not confirm it")
     }
 
     @Test func aRetypeStopSaysSoAndTheCardKeepsTheReason() {

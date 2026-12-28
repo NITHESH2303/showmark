@@ -50,7 +50,7 @@ private func freshState(_ suite: String) throws -> (AppState, UserDefaults) {
 /// The saved values stay the same, so everyone's saved mode still loads.
 @Test func modesHavePlainNamesAndKeepTheirSavedValues() {
     #expect(InputMode.menuOrder.first == .guide && Set(InputMode.menuOrder) == Set(InputMode.allCases))
-    #expect(InputMode.menuOrder.map(\.title) == ["Explain", "Do it for me", "Use my mouse", "Practice run"])
+    #expect(InputMode.menuOrder.map(\.title) == ["Explain", "Do it for me (Beta)", "Use my mouse", "Practice run"])
     #expect(InputMode.allCases.map(\.rawValue).sorted() == ["background", "drive", "dry-run", "guide"])
 }
 
@@ -63,4 +63,13 @@ func theAskFieldIsFoundByItsOwnWords(_ words: String) {
     box.addSubview(other)
     box.addSubview(ask)
     #expect(CommandBoxFocus.askField(in: box) === ask)
+}
+
+@MainActor @Test func theApprovalBoxWaitsThirtySecondsAtMost() {
+    let name = "approval-wait-\(UUID().uuidString)"
+    let store = UserDefaults(suiteName: name)!
+    defer { store.removePersistentDomain(forName: name) }
+    #expect(AppState(store: store).countdown == 30)
+    store.set(60, forKey: "countdown")  // a value saved under the old limit
+    #expect(AppState(store: store).countdown == 30)
 }

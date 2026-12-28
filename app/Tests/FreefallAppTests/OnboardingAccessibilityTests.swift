@@ -87,7 +87,7 @@ let expectedLabels: [OnboardingStep: [String]] = [
     .voice: ["Step 3 of 3: Voice", "Talk to it", "to talk, in any app", "Speech to text", "Download Parakeet v3",
              "Cloud speech to text", "Also speak replies", "Reply voice: On this Mac", "Reply voice: OpenAI",
              "Play a test reply", "Skip", "Continue"],
-    .practice: ["Practice, optional", "Try it safely", "Show me", "Practice: ", "on your screen", "Mode: Do it for me",
+    .practice: ["Practice, optional", "Try it safely", "Show me", "Practice: ", "on your screen", "Mode: Do it for me (Beta)",
                 "Mode: Explain", "Press Escape twice to stop everything", "asks first", "to open \(Brand.name) from any app",
                 "Open \(Brand.name) at login", "Remember my recent tasks", "Back", "Done"],
 ]

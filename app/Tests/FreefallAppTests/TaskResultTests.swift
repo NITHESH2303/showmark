@@ -35,7 +35,7 @@ struct TaskResultTests {
         session.events.error(ErrorEvent(code: "unverified", message: Self.inconclusive))
         end(s, "stopped")
         #expect(s.answer == "The article is about X." && !s.answerIsProblem)
-        #expect(s.answerNote == "Done, but I could not confirm it")
+        #expect(s.answerNote == "Done. Please check it.")
     }
 
     @Test func theClosingLineIsShownWhenItIsTheOnlyResult() {
@@ -43,7 +43,7 @@ struct TaskResultTests {
         session.events.error(ErrorEvent(code: "unverified", message: Self.inconclusive))
         end(s, "stopped")
         #expect(s.answer == "0 downloading, 0 waiting." && !s.answerIsProblem)
-        #expect(s.answerNote == "Done, but I could not confirm it")
+        #expect(s.answerNote == "Done. Please check it.")
 
         let (ok, _) = ran([#"done "0 downloading, 0 waiting.""#])
         end(ok, "done")

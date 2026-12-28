@@ -53,11 +53,11 @@ public struct CompanionNotice: Equatable, Sendable {
         case "no_answer":
             short = "I couldn't find an answer"
         case "unverified":
-            short = "Done, but I could not confirm it"
             // No verdict either way: the raw score says nothing to a person.
             if couldNotTell(code: code, message: msg) {
-                return CompanionNotice(short: short, full: short + ". Please check the result yourself.")
+                return CompanionNotice(short: "Done. Please check it.", full: "Done. Please check it.")
             }
+            short = "Done, but I could not confirm it"  // the check saw a problem
         case "instant":
             short = "That command did not run"
         case "insert":

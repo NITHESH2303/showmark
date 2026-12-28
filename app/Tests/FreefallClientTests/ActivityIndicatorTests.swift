@@ -25,6 +25,12 @@ import Testing
         #expect(ActivityIndicator.kind(state: .idle, companionOn: false, confirmPending: true) == .capsule)
     }
 
+    /// With the pen hidden, the capsule is the only sign that it is recording.
+    @Test func listeningShowsTheCapsuleWhenTheCompanionIsOff() {
+        #expect(ActivityIndicator.kind(state: .listening, companionOn: false) == .capsule)
+        #expect(!ActivityIndicator.acting(.listening))
+    }
+
     @Test func seenMeansOrderedInOpaqueUncoveredAndDrawn() {
         let on = ActivityIndicator.Seen(orderedIn: true, alpha: 1, occlusionVisible: true, drawn: true)
         #expect(ActivityIndicator.seen(on))

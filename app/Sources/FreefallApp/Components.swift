@@ -100,7 +100,7 @@ extension InputMode {
     var title: String {
         switch self {
         case .dryRun: return "Practice run"
-        case .background: return "Do it for me"
+        case .background: return "Do it for me (Beta)"
         case .drive: return "Use my mouse"
         case .guide: return "Explain"
         }

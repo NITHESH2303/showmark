@@ -610,6 +610,27 @@ SEND_TARGET = re.compile(r"\b(send|submit|post|reply|envoyer|enviar|senden|invia
 # and the confirmations setting (SafetyGate.assess `blind`): the frame shows
 # every app, so the point may be any app's Delete, Send or Allow button.
 UNNAMED_POINT = "no element names what this click lands on"
+# A failed table read (`Brain._table_blind`).
+TABLE_UNREAD = "the element table for this frame could not be read"
+TABLE_OLD = "the element table is older than the frame, so what the line lands on is unknown"
+# The gate's asks that only say the target was not seen. Matched whole: the
+# Delete warning also starts "the focused element is unknown".
+UNSEEN_REASONS = frozenset({"the focused element is unknown", UNNAMED_POINT, TABLE_UNREAD, TABLE_OLD})
+# Said to the planner when a line is skipped instead of asked (`can_look_again`).
+LOOK_AGAIN_FEEDBACK = (
+    "{line} was not run. Nothing named was there. Use an item from the list, a keyboard shortcut, "
+    "or open the app by name."
+)
+
+
+def can_look_again(verdict: Verdict) -> bool:
+    """True when `verdict` asks only because the target was not seen, so the
+    line can be skipped once and the screen read again instead of asking.
+    Payments, passwords, sending and deleting must still ask at once."""
+    if verdict.reason.removeprefix("always asks: ") in UNSEEN_REASONS:
+        return True
+    # `_point_floor`; it forces the ask only in a paying task.
+    return not verdict.force and verdict.reason.startswith(("no element table:", "no table element at this point:"))
 # A label or a name field whose words are its value, with no title of its
 # own: Finder's sidebar and file rows, System Settings' sidebar. The value
 # names what a click there lands on only when no floor would ask about it
@@ -1226,6 +1247,7 @@ class Brain:
         # The commits (`_task_commit`) the user allowed in this task at the
         # task-level confirmation; a new task asks again.
         self._commits_allowed: set[str] = set()
+        self._looked_again = False  # this task already skipped one unseen target
         # Keys go to what a shortcut may have opened: "app" (the app search),
         # "address" (a browser's address bar), "" (neither). Only a hint:
         # `_opener_seen` decides whether it is open.
@@ -2176,9 +2198,9 @@ class Brain:
         """Why this turn's table cannot name what a pixel line lands on, or
         "": none fits the frame, or it was read for an older frame."""
         if self.table is None:
-            return "the element table for this frame could not be read"
+            return TABLE_UNREAD
         if self._table_for is not None and self.table.frame_seq < self._table_for:
-            return "the element table is older than the frame, so what the line lands on is unknown"
+            return TABLE_OLD
         return ""
 
     async def _let_go_before_exit(self, why: str) -> None:
@@ -2359,6 +2381,30 @@ class Brain:
         self.confirmed.append(f"{cmd.as_written} (skipped: interrupted)")
         self.print(f"  SKIPPED {cmd.raw}: stopped before it was sent")
         self._log("stop_skipped", line=cmd.raw)
+        self._finish_timing(timing)
+
+    def _looks_again(self, v: Verdict) -> bool:
+        """This ask is the task's first that a new picture may remove. Only in
+        a planned run (a direct command has no next turn) that would really
+        ask: not a dry run, and confirmations on or the ask forced."""
+        if self._looked_again or v.action != "confirm" or self.cfg.dry_run or self.cfg.guide:
+            return False
+        if self.gate.untasked or not (v.force or self.gate.confirmations):
+            return False
+        return can_look_again(v)
+
+    def _skip_unseen(self, cmd: Command, timing: ActionTiming, held: set[str], typed_state: tuple) -> None:
+        """Skip the line and the rest of the turn without asking."""
+        self._looked_again = True
+        self._refused_turn = True
+        self._restore_gate(held, typed_state)
+        self._not_run(cmd)
+        self.feedback.append(LOOK_AGAIN_FEEDBACK.format(line=cmd.as_written))
+        self.confirmed.append(f"{cmd.as_written} (skipped: target not seen)")
+        self.print(f"  SKIPPED {cmd.raw}: target not seen, looking again")
+        self._log("look_again", line=cmd.verb, turn=self._turn_no)
+        timing.dispatched_t = self.clock.now()
+        timing.extra["verdict"] = "deny"
         self._finish_timing(timing)
 
     async def _finalize(self, cmd: Command, assessed: Verdict) -> Verdict:
@@ -3024,12 +3070,13 @@ class Brain:
                 f"{cmd.as_written} refused: move the pointer to the start point first (move X Y), then hold mouse."
             )
         else:
-            verdict = await self._finalize(
-                cmd,
-                self._blind_commit_verdict(
-                    cmd, self._resend_verdict(cmd, self._secure_focus_asks(cmd, await assessment), sends)
-                ),
+            assessed = self._blind_commit_verdict(
+                cmd, self._resend_verdict(cmd, self._secure_focus_asks(cmd, await assessment), sends)
             )
+            if self._looks_again(assessed):
+                self._skip_unseen(cmd, timing, held, typed_state)
+                return
+            verdict = await self._finalize(cmd, assessed)
         timing.extra["verdict"] = verdict.action
         if cmd.verb in ("type", "el_type"):
             # Name the kind the logs keep for this value (a password, a credential, a payment).
@@ -5256,6 +5303,7 @@ class Brain:
         self._zoomed = self._pressed = self._answered_once = False
         said_before = len(self.said)  # a brain may run again: earlier words answer nothing here
         self._commits_allowed = set()
+        self._looked_again = False
         table_proof.new_run(self)
         start = self.clock.now()
         if self.tasks.active() is None:

@@ -215,3 +215,12 @@ def _tests_do_not_depend_on_the_host(request: pytest.FixtureRequest, monkeypatch
     yield
     if problems:
         pytest.fail("this test depends on the OS it runs on:\n  " + "\n  ".join(sorted(set(problems))))
+
+
+@pytest.fixture(autouse=True)
+def _asks_the_first_time(request, monkeypatch):
+    """The first ask for an unseen target is skipped to look again
+    (brain/loop.py `can_look_again`). Other tests check the ask itself, so only
+    test_look_again.py runs with the skip."""
+    if request.module.__name__ != "test_look_again":
+        monkeypatch.setattr("freefall.brain.loop.can_look_again", lambda verdict: False)

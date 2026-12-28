@@ -306,7 +306,7 @@ struct PopoverView: View {
                     Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton())
                         .help("Types the answer into the field you were in, through the safety checks, in the current mode.")
                     if state.canDoIt {
-                        Button("Do it for me") { state.doItForMe() }.buttonStyle(PrimaryButton())
+                        Button("Do it for me (Beta)") { state.doItForMe() }.buttonStyle(PrimaryButton())
                             .help("\(Brand.name) does what you asked, then goes back to Explain. It is given your question, not this answer.")
                     }
                 } else {

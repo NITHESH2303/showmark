@@ -30,6 +30,8 @@ public enum ActivityIndicator {
 
     public static func kind(state: BuddyState, companionOn: Bool, confirmPending: Bool = false) -> Kind {
         if confirmPending { return companionOn ? .pill : .capsule }
+        // With the companion on, its own pill already says it is listening.
+        if state == .listening { return companionOn ? .none : .capsule }
         guard hasWord(state) else { return .none }
         return companionOn ? .pill : .capsule
     }

@@ -2217,6 +2217,21 @@ def editor_text_area(el: dict, app: str | None) -> bool:
     return True
 
 
+# Apps that work on files on this Mac: Return in their one-line fields names a
+# file or folder, and nothing there sends. Bundle ids, lowercase.
+FILE_APPS = frozenset({"com.apple.finder", "com.apple.textedit"})
+
+
+def names_a_file(el: dict, app: str | None) -> bool:
+    """A one-line field of a FILE_APPS app (a new folder's name, Save As).
+    Not a password field, nor one whose name or dialog reads like a chat, a
+    server address or anything else risky."""
+    if (app or "").lower() not in FILE_APPS or el.get("role") not in ("AXTextField", "AXComboBox") or secure_field(el):
+        return False
+    around = [*element_names(el), el.get("dialog")]
+    return not any(isinstance(t, str) and (CHAT_LIKE.search(t) or risky(t) or re.search(r"(?i)\bserver\b", t)) for t in around)
+
+
 def return_may_send(el: object, app: str | None = None) -> bool:
     """A text input whose Return can send or submit: every text input but a
     single-line search or address field and, with `app` (the bundle id of the
@@ -2224,6 +2239,8 @@ def return_may_send(el: object, app: str | None = None) -> bool:
     if not isinstance(el, dict):
         return False
     if str(el.get("role") or "") not in TEXT_INPUT_ROLES or search_or_address_field(el):
+        return False
+    if names_a_file(el, app):
         return False
     return not editor_text_area(el, app)
 

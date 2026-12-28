@@ -1579,6 +1579,7 @@ public final class ClientSession {
                 }
             }
         } else if let o = overlay {
+            Self.chime()
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
                                    countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
         } else {
@@ -1588,8 +1589,13 @@ public final class ClientSession {
         }
     }
 
+    /// A short sound as the approval box appears: it is easy to miss, and no
+    /// answer means the step is not done.
+    static func chime() { NSSound(named: "Glass")?.play() }
+
     func askToQuit(_ r: ConfirmRequest, question: String, button: String) {
         guard let model = overlay?.model else { return }
+        Self.chime()
         model.requestConfirm(id: r.confirm_id, summary: question,
                              countdown: Self.confirmWait(requested: r.countdown_s, limit: Self.quitWait), button: button)
         guard tap != nil else { return }  // no key access: the button still works

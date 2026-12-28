@@ -529,7 +529,7 @@ struct OnboardingView: View {
             HStack(spacing: 12) {
                 Text("Mode").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
                 OBSegments(label: "Mode", options: [(InputMode.guide, "Explain: answers and draws"),
-                                                    (.background, "Do it for me: acts in your apps")],
+                                                    (.background, "Do it for me (Beta): acts in your apps")],
                            selection: state.modePick)
             }
             VStack(alignment: .leading, spacing: 6) {
