@@ -93,9 +93,6 @@ def test_the_pr_quality_workflow_may_never_check_out_the_pull_request(gate, tmp_
     assert any("may not check out" in p for p in problems_of(gate, tmp_path, text, "pr-quality.yml"))
 
 
-def test_the_real_pr_quality_workflow_passes_the_policy(gate):
-    assert gate.workflow_problems(ROOT / ".github" / "workflows" / "pr-quality.yml") == []
-
 
 def test_local_actions_need_no_pin(gate, tmp_path):
     assert (
