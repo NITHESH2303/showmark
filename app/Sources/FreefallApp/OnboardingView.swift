@@ -495,7 +495,7 @@ struct OnboardingView: View {
 
     var micNote: String? {
         switch mic.status {
-        case .denied: return "Turn on Freefall in Privacy & Security > Microphone."
+        case .denied: return "Turn on \(Brand.name) in Privacy & Security > Microphone."
         case .restricted: return "Your Mac restricts microphone access."
         default: return nil
         }

@@ -36,8 +36,8 @@ public enum ControlPermission {
             return "On this macOS, System Settings shows this permission under \(deviceControlName). Turn on \(Brand.systemName) there."
         }
         guard movesToOverride(v) else { return nil }
-        return "On this macOS, Accessibility for apps like Freefall is called \(overrideName). "
-            + "You can choose only the apps Freefall may control (Ask First or At Any Time) "
+        return "On this macOS, Accessibility for apps like \(Brand.name) is called \(overrideName). "
+            + "You can choose only the apps \(Brand.name) may control (Ask First or At Any Time) "
             + "instead of Bypass System Protections."
     }
 

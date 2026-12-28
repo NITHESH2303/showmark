@@ -1274,7 +1274,7 @@ def test_mac_window_at_and_the_freefall_overlay(monkeypatch, windows, point, dis
     monkeypatch.setattr(app, "_display_rects", lambda: displays)
     bundles = {
         BROWSER: "com.google.Chrome",
-        FREEFALL: "ai.freefall.app",
+        FREEFALL: "io.github.nithesh2303.showmark",
         OVERLAYER: "com.example.overlay",
         SPOTLIGHT: "com.apple.Spotlight",
     }

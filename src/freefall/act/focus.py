@@ -115,7 +115,7 @@ MAC_TRANSIENT_BUNDLES = {
 # clicks (a modal, a shield) must never be looked through:
 # test_freefall_full_display_windows_are_the_click_through_overlays pins the
 # app's window frames and levels so a new one fails until this is decided.
-FREEFALL_BUNDLE = "ai.freefall.app"
+FREEFALL_BUNDLE = "io.github.nithesh2303.showmark"
 # The layers of those two overlays. The region picker (layer 1001) also covers
 # a whole display but takes clicks, so it is never looked through.
 OVERLAY_LAYERS = frozenset({999, 1000})

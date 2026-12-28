@@ -115,7 +115,7 @@ public final class LaunchAtLogin {
     public var note: String? {
         if let lastError { return lastError }
         switch service.state {
-        case .needsApproval: return "Approve Freefall in System Settings > General > Login Items."
+        case .needsApproval: return "Approve \(Brand.name) in System Settings > General > Login Items."
         case .unavailable: return "Available once \(Brand.name) runs as an app, not from Terminal."
         default: return nil
         }
