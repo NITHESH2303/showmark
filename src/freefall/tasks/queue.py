@@ -57,10 +57,12 @@ KEEP_GOING = re.compile(
 )
 
 # A request given while another one runs that builds on it ("then send it",
-# "once it's done, ..."): it needs that one to have worked.
+# "once it's done, ...", "and send it to Raj"): it needs that one to have worked.
 BUILDS_ON = re.compile(
     r"^\s*(?:(?:and|ok(?:ay)?|so)[,\s]+)*(?:then\b|after(?:wards?\b|\s+(?:that|this|it)\b)"
-    r"|(?:once|when|if)\s+(?:(?:it|that|this)(?:'s|\u2019s)?|you(?:'re|\u2019re)?|done|finished)\b)",
+    r"|(?:once|when|if)\s+(?:(?:it|that|this)(?:'s|\u2019s)?|you(?:'re|\u2019re)?|done|finished)\b"
+    r"|(?:(?:also|now|next|finally|please)[,\s]+)*"
+    r"(?:send|post|reply\s+to|share|submit|forward|delete|close|save|print|e-?mail)\s+(?:it|that|them)\b)",
     re.I,
 )
 
@@ -145,12 +147,15 @@ async def run_list(
     run_one: Callable[[int, str], Awaitable[str]],
     stopped: Callable[[], bool],
     separate: Callable[[int], bool] = lambda i: False,
+    typed: Callable[[int], bool] = lambda i: False,
 ) -> ListResult:
     """Run each task with `run_one(index, text)` (it returns the run status),
     in order. A stop ends it. A question for the user, or a failure the list
     does not allow past, skips the tasks that belong with that one, up to the
     next `separate(i)`: task i starts a request of its own, which the user
-    gave while the list ran (it may be the answer to that question)."""
+    gave while the list ran. After a question, any request the user `typed(i)`
+    while the list ran goes on too, even "send it to Raj": it may be the
+    answer."""
     out = ListResult()
     items, i = tasks.items, 0  # `items` may grow while a task runs
     while i < len(items):
@@ -167,11 +172,13 @@ async def run_list(
             break
         if result == ASKED:
             why = f"task {i} asked you a question"
+            goes_on = lambda j: separate(j) or typed(j)  # noqa: E731
         elif result == FAILED and not tasks.keep_going:
             why = f"task {i} did not finish"
+            goes_on = separate
         else:
             continue
-        after = next((j for j in range(i, len(items)) if separate(j)), len(items))
+        after = next((j for j in range(i, len(items)) if goes_on(j)), len(items))
         out.skip(items, i, after, why)
         i = after
     return out

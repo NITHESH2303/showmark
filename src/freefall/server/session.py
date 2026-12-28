@@ -569,6 +569,7 @@ class Session:
         # Tasks that start a request of their own, given while another ran
         # (queue_next): they run whatever became of the tasks before them.
         self.list_separate: set[int] = set()
+        self.list_typed: set[int] = set()  # first tasks of what the user typed while the list ran
         self.last_planned = None  # (task id, brain) of the last planner run: its sends count for the next list task
         self.ends: dict[int, str] = {}  # task id -> its run's status, until the list reads it
         self.closing = False
@@ -1740,8 +1741,10 @@ class Session:
             t = self.tasks.add(item)
             if user:
                 self.user_tasks.add(t.id)
-                if n == 0 and not queue.BUILDS_ON.match(item):
-                    self.list_separate.add(t.id)
+                if n == 0:
+                    self.list_typed.add(t.id)
+                    if not queue.BUILDS_ON.match(item):
+                        self.list_separate.add(t.id)
             listed.items.append(item)
             entries.append((t.id, mode, provider, decider, user))
             added.append(t)
@@ -1803,6 +1806,7 @@ class Session:
                 run_one,
                 stopped=lambda: self.stopping or self.closing,
                 separate=lambda i: i < len(entries) and entries[i][0] in self.list_separate,
+                typed=lambda i: i < len(entries) and entries[i][0] in self.list_typed,
             )
         except asyncio.CancelledError:
             self.list = None
@@ -1815,6 +1819,7 @@ class Session:
         self.list = None
         ids = [e[0] for e in entries]
         self.list_separate.difference_update(ids)
+        self.list_typed.difference_update(ids)
         message = queue.report(ended, len(ids))
         log(message)
         # The tasks that never started end now, as "stopped" with a note that
@@ -1841,6 +1846,7 @@ class Session:
         client polling it gets an outcome)."""
         for tid, *_ in entries:
             self.list_separate.discard(tid)
+            self.list_typed.discard(tid)
             self.ends.pop(tid, None)
             if (t := self.tasks.get(tid)) is not None and t.status != "done":
                 self.tasks.done(tid)

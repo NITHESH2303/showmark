@@ -318,6 +318,42 @@ def test_a_request_that_builds_on_the_running_one_still_waits_for_it(text):
     with_session(body)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "and send it to Raj", "also send it to Raj", "now send it", "send it", "next, send it", "finally post that", "reply to it",
+        "please send it", "and then send them",
+    ],
+)  # fmt: skip
+def test_a_request_about_it_builds_on_the_one_before(text):
+    assert queue.BUILDS_ON.match(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["open Notes", "summarize this page", "also open Safari", "what time is it", "now play music", "send item 4 to Raj", "email Raj about it"],
+)
+def test_a_request_with_its_own_subject_is_separate(text):
+    assert not queue.BUILDS_ON.match(text)
+
+
+@pytest.mark.parametrize("ends", ["unverified", "error"])
+def test_send_it_does_not_run_after_the_job_it_is_about_failed(ends):
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:" + ends, "done"], log, hold)
+        await s.start("write the email", user=True)
+        await asyncio.sleep(0.05)
+        await s.start("and send it to Raj", user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["write the email"]
+
+    with_session(body)
+
+
 def test_a_list_typed_while_a_task_runs_is_one_request():
     log = []
 
@@ -731,6 +767,22 @@ def test_a_request_typed_after_a_question_is_its_answer():
         hold.set()
         await s.list_job
         assert log == ["book a table", "for two at 8"]
+
+    with_session(body)
+
+
+def test_send_it_typed_after_a_question_is_its_answer():
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold:asked", "done"], log, hold)
+        await s.start("write the email", user=True)
+        await asyncio.sleep(0.05)
+        await s.start("send it to Raj", user=True)
+        hold.set()
+        await s.list_job
+        assert log == ["write the email", "send it to Raj"]
 
     with_session(body)
 
