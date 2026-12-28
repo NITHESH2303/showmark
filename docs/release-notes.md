@@ -1,4 +1,4 @@
-# Showmark 1 (Beta)
+# Showmark 0.3.1 (Beta)
 
 Ask about anything on your screen. Showmark marks it and explains it.
 
