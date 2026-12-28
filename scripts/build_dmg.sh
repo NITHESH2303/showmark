@@ -111,8 +111,25 @@ rm -rf "$ROOTDIR" "$DMG"
 mkdir -p "$ROOTDIR"
 ditto "$APP" "$ROOTDIR/Showmark.app"
 ln -s /Applications "$ROOTDIR/Applications"
-hdiutil create -quiet -volname Showmark -srcfolder "$ROOTDIR" -fs APFS -format ULMO -ov "$DMG"
-rm -rf "$ROOTDIR"
+# Not `hdiutil create -srcfolder`: it detaches its scratch volume once, and fails
+# with "Resource busy" if anything still has the app open. Do the steps here so
+# the detach can be retried.
+RW="$WORK/rw.dmg"
+MNT="$WORK/dmg-mnt"
+SIZE_MB=$(( $(du -sk "$ROOTDIR" | cut -f1) * 13 / 10 / 1024 + 64 ))
+hdiutil create -quiet -size "${SIZE_MB}m" -fs HFS+ -volname Showmark -ov "$RW"
+hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$MNT" "$RW"
+trap 'hdiutil detach -quiet -force "$MNT" 2>/dev/null || true' EXIT INT TERM
+ditto "$ROOTDIR" "$MNT"
+tries=1
+until hdiutil detach -quiet "$MNT"; do
+  [ "$tries" -lt 10 ] || fail "the disk image volume stayed busy: $MNT"
+  tries=$((tries + 1))
+  sleep 3
+done
+trap - EXIT INT TERM
+hdiutil convert -quiet "$RW" -format ULMO -ov -o "$DMG"
+rm -rf "$ROOTDIR" "$RW"
 if [ -n "$IDENTITY" ]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 fi

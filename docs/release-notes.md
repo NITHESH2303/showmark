@@ -10,7 +10,11 @@ Ask about anything on your screen. Showmark marks it and explains it.
 
 ### Get it
 
-There is no ready-made download yet. Your Mac builds it:
+**Download:** get `Showmark.dmg` below, open it and drag Showmark to Applications. You need an Apple silicon Mac with macOS 14 or later.
+
+This build is not signed with an Apple Developer ID and is not notarized, so macOS blocks it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Only do this if you trust this source.
+
+**Or build it yourself:**
 
 ```bash
 git clone https://github.com/NITHESH2303/showmark.git
@@ -18,7 +22,7 @@ cd showmark
 make app && make open
 ```
 
-You need an Apple silicon Mac with macOS 14 or later, Python 3.12 or 3.13, and Apple's Command Line Tools with Swift 6.
+Building needs Python 3.12 or 3.13 and Apple's Command Line Tools with Swift 6.
 
 ### Known limits
 
