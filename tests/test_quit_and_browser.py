@@ -166,6 +166,20 @@ def test_open_drops_the_word_that_says_what_the_app_is(text, opens):
     assert instant.match(text, platform="macos", app="Notes", apps=lambda: APPS).text == opens
 
 
+@pytest.mark.parametrize(
+    ("name", "apps", "meant"),
+    [
+        ("photo editor", ["Photos", "Photo Booth", "Warp"], "photo editor"),
+        ("photo editor", ["Photo Booth", "Warp"], "photo editor"),  # one word of its name is not its name
+        ("Warp terminal", ["Photos", "Photo Booth", "Warp"], "Warp"),
+        ("slack desktop", ["Slack", "Notes"], "Slack"),
+        ("chrome browser", ["Google Chrome", "Chrome Remote Desktop"], "Google Chrome"),  # its maker's name is left out
+    ],
+)
+def test_only_an_app_whose_whole_name_was_said_opens_by_itself(name, apps, meant):
+    assert instant.app_without_kind(name, apps) == meant
+
+
 def test_an_app_that_was_not_found_is_never_searched_for_on_the_web(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     monkeypatch.setattr("freefall.instant.installed_apps", lambda: APPS)

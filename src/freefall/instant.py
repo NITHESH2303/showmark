@@ -219,6 +219,7 @@ def installed_apps() -> list[str]:
 
 # Words said after an app's name to say what it is: "Warp terminal".
 _KIND_OF_APP = re.compile(r"\s+(terminal|browser|editor|player|messenger|desktop)$", re.I)
+_MAKER = re.compile(r"^(google|microsoft|adobe)\s+", re.I)  # left out when an app is named: "chrome", "word"
 SIMILAR = 0.66  # difflib ratio of two words: "wap" and "Warp" 0.86, "ones" and "Notes" 0.67
 
 
@@ -239,14 +240,18 @@ def similar_apps(name: str, apps: list[str], limit: int = 4) -> list[str]:
 
 def app_without_kind(name: str, apps: list[str]) -> str:
     """"Warp terminal" is the app "Warp": the app meant when `name` ends in a
-    word for the kind of app and one app alone sounds like the rest."""
+    word for the kind of app and the rest is close to one app's whole name.
+    One word of it is not enough: "photo editor" is not "Photo Booth"."""
     bare = _KIND_OF_APP.sub("", name)
     if bare == name or name.lower() in {a.lower() for a in apps}:
         return name
+
+    def closeness(app: str) -> float:
+        return max(SequenceMatcher(None, bare.lower(), n.lower()).ratio() for n in (app, _MAKER.sub("", app)))
+
     near = similar_apps(bare, apps)
-    exact = [a for a in near if set(bare.lower().split()) <= set(a.lower().split())]
-    found = exact or near
-    return found[0] if len(found) == 1 else name
+    found = [a for a in near if closeness(a) == 1] or near
+    return found[0] if len(found) == 1 and closeness(found[0]) >= SIMILAR else name
 
 
 class InstantError(ValueError):
