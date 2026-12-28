@@ -71,8 +71,12 @@ KEEP_GOING = re.compile(
 BUILDS_ON = re.compile(
     r"^\s*(?:(?:and|ok(?:ay)?|so)[,\s]+)*(?:then\b|after(?:wards?\b|\s+(?:that|this|it)\b)"
     r"|(?:once|when|if)\s+(?:(?:it|that|this)(?:'s|\u2019s)?|you(?:'re|\u2019re)?|done|finished)\b"
-    r"|(?:(?:also|now|next|finally|please)[,\s]+)*"
-    r"(?:send|post|reply\s+to|share|submit|forward|delete|close|save|print|e-?mail)\s+(?:it|that|them)\b)",
+    r"|(?:(?:also|now|next|finally|please|(?:can|could|would|will)\s+you)[,\s]+)*"
+    r"(?:send|post|reply\s+to|share|submit|forward|delete|close|save|print|e-?mail"
+    r"|attach|paste|move|copy|rename|upload|put|add)\s+"
+    # "this" and "that" stand alone here; "delete that old photo" names its own.
+    r"(?:(?:it|them)\b|(?:this|that)(?=\s*(?:$|[.,;:!?])"
+    r"|\s+(?:to|in|into|on|onto|as|at|by|with|for|from|via|now|too|again|please|and|then)\b)))",
     re.I,
 )
 

@@ -163,6 +163,68 @@ def test_a_point_beside_every_element_or_on_an_unnamed_one_asks():
     assert _unnamed(asked) == ["click 210 110"]  # an ancestor's name is not the button's
 
 
+@pytest.mark.parametrize("confirmations", [True, False], ids=["confirmations-on", "confirmations-off"])
+@pytest.mark.parametrize("task", ["Buy the blue mug", "Get me the blue mug"])
+@pytest.mark.parametrize("ancestor", ["Blue mug", None], ids=["in-a-named-group", "nothing-named"])
+def test_an_unnamed_button_pressed_by_its_number_asks_like_a_click_on_it(ancestor, task, confirmations):
+    """`click #1` has no coordinates, so the pixel floor missed it."""
+    buy = dict(n=1, role="AXButton", x=100, y=100, w=40, h=20, **({"ancestor": ancestor} if ancestor else {}))
+    brain, backend, asked = _brain('click #1\ndone "ok"\n', confirmations=confirmations, elements=_table(buy))
+    asyncio.run(brain.run(task))
+    assert [line for line, _ in asked] == ["click #1"]  # a paying task may give the score as the reason
+    assert backend.posted == []
+
+
+@pytest.mark.parametrize(
+    "el",
+    [
+        dict(role="AXButton", title="Bold"),  # it has a name
+        dict(role="AXTextArea", value="Hello"),  # a press only puts the caret there
+        dict(role="AXRow"),  # a press only selects it
+    ],
+    ids=["named", "text-area", "row"],
+)
+def test_a_press_by_number_that_is_named_or_fires_nothing_is_unchanged(el):
+    brain, _, asked = _brain('click #1\ndone "ok"\n', elements=_table(dict(n=1, x=100, y=100, w=40, h=20, **el)))
+    asyncio.run(brain.run("Make the selected word bold"))
+    assert _unnamed(asked) == []
+
+
+def test_a_press_by_number_off_the_whole_screen_is_unchanged():
+    icon = dict(n=1, role="AXButton", x=100, y=100, w=40, h=20, ancestor="Toolbar")
+    brain, _, asked = _brain('click #1\ndone "ok"\n', whole_screen=False, elements=_table(icon))
+    asyncio.run(brain.run("Make the selected word bold"))
+    assert _unnamed(asked) == []
+
+
+@pytest.mark.parametrize("line", ["click #1", "click 120 110"], ids=["by-number", "by-point"])
+def test_a_paying_task_asks_at_an_unnamed_button_in_one_app_with_confirmations_off(line):
+    """Off the whole screen the unnamed-point ask does not run; money still asks."""
+    buy = dict(n=1, role="AXButton", x=100, y=100, w=40, h=20, ancestor="Blue mug")
+    brain, backend, asked = _brain(
+        f'{line}\ndone "ok"\n', whole_screen=False, confirmations=False, elements=_table(buy)
+    )
+    asyncio.run(brain.run("Buy the blue mug"))
+    assert len(asked) == 1 and backend.posted == []
+
+
+def test_a_paying_click_the_checker_scored_risky_asks_with_no_table_and_confirmations_off():
+    """The scored "confirm" was dropped with confirmations off, so it ran."""
+    brain, backend, asked = _brain('click 120 110\ndone "ok"\n', whole_screen=False, confirmations=False)
+    asyncio.run(brain.run("Buy the blue mug"))
+    assert len(asked) == 1 and backend.posted == []
+
+
+@pytest.mark.parametrize("el", [dict(role="AXButton", title="Next page"), dict(role="AXTextField")], ids=["named", "field"])
+def test_a_paying_task_does_not_ask_at_a_named_button_or_a_field_in_one_app(el):
+    brain, _, asked = _brain(
+        'click #1\ndone "ok"\n', whole_screen=False, confirmations=False,
+        elements=_table(dict(n=1, x=100, y=100, w=40, h=20, **el)),
+    )
+    asyncio.run(brain.run("Buy the blue mug"))
+    assert asked == []
+
+
 def test_dry_run_reports_it_would_ask():
     brain, backend, asked = _brain('click 120 110\ndone "ok"\n', dry_run=True)
     asyncio.run(brain.run(TASK))

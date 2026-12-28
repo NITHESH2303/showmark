@@ -147,6 +147,18 @@ def test_it_never_lowers_or_changes_a_verdict_that_is_not_allow():
         assert brain._blind_commit_verdict(parse_line("click 843 51"), v) is v
 
 
+def test_a_paying_task_asks_even_when_the_score_already_said_to_ask():
+    """With confirmations off an unforced "confirm" is dropped, so the riskier
+    score used to be the one that ran."""
+    brain, _, _ = _brain('done "ok"\n', judged="")
+    brain.task, brain.table = "Buy the blue mug", None
+    scored = Verdict("confirm", "risk 1.00 >= 0.6", 1.0)
+    v = brain._blind_commit_verdict(parse_line("click 843 51"), scored)
+    assert v.action == "confirm" and v.force and v.risk == 1.0
+    denied = Verdict("deny", "x")
+    assert brain._blind_commit_verdict(parse_line("click 843 51"), denied) is denied
+
+
 def test_another_commit_or_a_new_task_asks_again():
     brain, _, _ = _brain('done "ok"\n', judged="")
     brain.task, brain.table = SEND_DRAFT, None

@@ -322,7 +322,8 @@ def test_a_request_that_builds_on_the_running_one_still_waits_for_it(text):
     "text",
     [
         "and send it to Raj", "also send it to Raj", "now send it", "send it", "next, send it", "finally post that", "reply to it",
-        "please send it", "and then send them",
+        "please send it", "and then send them", "can you send it to Raj", "and could you please send it", "send this to Raj",
+        "now attach it", "and paste it in Notes", "move it to trash", "delete that.", "save that as a PDF",
     ],
 )  # fmt: skip
 def test_a_request_about_it_builds_on_the_one_before(text):
@@ -331,7 +332,8 @@ def test_a_request_about_it_builds_on_the_one_before(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["open Notes", "summarize this page", "also open Safari", "what time is it", "now play music", "send item 4 to Raj", "email Raj about it"],
+    ["open Notes", "summarize this page", "also open Safari", "what time is it", "now play music", "send item 4 to Raj", "email Raj about it",
+     "delete that old photo", "save that page as PDF", "send this photo to Raj", "can you open Notes"],
 )
 def test_a_request_with_its_own_subject_is_separate(text):
     assert not queue.BUILDS_ON.match(text)

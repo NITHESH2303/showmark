@@ -3119,9 +3119,10 @@ def lands_blind(cmd: Command) -> bool:
     or Return (pressed or held) on whatever has focus, and any typed text
     there: one word with no space still lands in a field the gate cannot
     name, which may be a password field (public #3208). Element lines carry
-    their element; a scroll, a move or a shortcut presses nothing."""
+    their element, so the brain names a reason only for a press by number on
+    one with no name; a scroll, a move or a shortcut presses nothing."""
     v, a = cmd.verb, cmd.args
-    if v in ("click", "double", "drag"):
+    if v in ("click", "double", "drag", "el_press"):
         return True
     if v in ("hold", "release") and a.get("key") in ("mouse", "all"):
         return True

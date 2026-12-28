@@ -615,6 +615,8 @@ UNNAMED_POINT = "no element names what this click lands on"
 # names what a click there lands on only when no floor would ask about it
 # (`Brain._value_name`); anything else stays an unnamed point.
 VALUE_NAMED_ROLES = frozenset({"AXStaticText", "AXTextField"})
+# A press on one of these by number only puts the caret there or selects it.
+PRESS_SELECTS_ROLES = TEXT_ROLES | {"AXRow"}
 VALUE_NAME_CHARS = 80
 # Words a value must not carry to name a point. Stricter than the name
 # floor, which lets a named Allow, Install or OK follow the confirmations
@@ -2029,7 +2031,18 @@ class Brain:
         client's newest table when it was read for a later frame
         (`_late_name`): a turn's table read while the app was still redrawing
         after the last click (System Settings rebuilding its sidebar, a sheet
-        still opening) can miss the row or button the planner then clicks."""
+        still opening) can miss the row or button the planner then clicks.
+
+        `press #n` has no point of its own, but it fires the same button: it
+        is judged by its element, at the element's center."""
+        if cmd.verb == "el_press":
+            el = command_element(cmd) or {}
+            if element_name(el) or el.get("role") in PRESS_SELECTS_ROLES:
+                return ""
+            center = (el["x"] + el["w"] // 2, el["y"] + el["h"] // 2) if {"x", "y", "w", "h"} <= el.keys() else None
+            if center and (self._value_name(cmd, el, center, self.table) or self._late_name(cmd, center)):
+                return ""
+            return UNNAMED_POINT
         point = self._fires_at(cmd)
         if point is None:
             return "" if cmd.verb != "release" or not self._releases_mouse(cmd) else UNNAMED_POINT
@@ -4421,15 +4434,27 @@ class Brain:
         under the point (`_hit`). A click where none is (a page's unlabeled
         control, a web area with no AX tree, a row behind another app's
         window) is as blind as one with no table: Background on the whole
-        screen has a table in every session, so the floor holds there too."""
-        if v.action != "allow" or cmd.verb not in ("click", "double") or "x" not in cmd.args:
+        screen has a table in every session, so the floor holds there too.
+
+        In a task about paying, an element with no name of its own names
+        nothing either, by point or by number (`press #n`), and a "confirm"
+        the decider scored is raised to one that asks with confirmations off:
+        without that the click it scored riskier was the one that ran."""
+        at_point = cmd.verb in ("click", "double") and "x" in cmd.args
+        if v.action == "deny" or v.force or not (at_point or cmd.verb == "el_press"):
             return v
         table = self.table
         named = table is not None and bool(table.elements)
-        if named and self._hit(cmd.args["x"], cmd.args["y"]) is not None:
-            return v  # a table element is under the click; the gate judged the click by it
         task = getattr(self, "task", "") or ""
         pays = bool(PAY_TASK.search(task))
+        if not at_point:
+            hit = command_element(cmd) or {}
+        else:
+            hit = self._hit(cmd.args["x"], cmd.args["y"]) if named else None
+        if hit is not None and (not pays or element_name(hit) or hit.get("role") in PRESS_SELECTS_ROLES):
+            return v  # a table element is under the click; the gate judged the click by it
+        if v.action != "allow":
+            return replace(v, force=True) if pays else v
         if not pays:
             typed_here = getattr(self.gate, "typed_in_task", False) or bool(self._typed_since_click.strip())
             apps = (self.notes_app(), self.frontmost_app(), self._opened)
@@ -4454,7 +4479,9 @@ class Brain:
         if not pays and getattr(self.gate, "confirmations", True) is False:
             return v
         reason = (
-            "no table element at this point: this click may press Send, Submit or Pay"
+            "no name for this button: this click may press Send, Submit or Pay"
+            if hit is not None
+            else "no table element at this point: this click may press Send, Submit or Pay"
             if named
             else "no element table: this click may press Send, Submit or Pay"
         )
